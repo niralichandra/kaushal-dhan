@@ -1,0 +1,28 @@
+{
+  "name": "kaushal-dhan",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Kaushal Dhan - skill-based social network and credit economy with blockchain-anchored ledger",
+  "workspaces": [
+    "contracts",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "db:seed": "npm run seed -w server",
+    "db:seed:demo": "npm run seed:demo -w server",
+    "chain": "npm run node -w contracts",
+    "chain:deploy": "npm run deploy:local -w contracts",
+    "test": "npm run test:contracts && npm run test:server && npm run test:web",
+    "test:contracts": "npm test -w contracts",
+    "test:server": "npm test -w server",
+    "test:web": "npm test -w web",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "build": "npm run build -w contracts && npm run build -w server && npm run build -w web"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
