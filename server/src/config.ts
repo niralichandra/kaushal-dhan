@@ -13,7 +13,7 @@ const schema = z.object({
   // Vite dev server (5173) and `vite preview` of the production build (4173).
   WEB_ORIGIN: z.string().default("http://localhost:5173,http://localhost:4173"),
   APP_URL: z.string().url().default("http://localhost:5173"),
-  COOKIE_SECURE: bool.default("false"),
+  COOKIE_SECURE: bool.default(false),
   SESSION_TTL_HOURS: positiveInt.default(168),
   STARTER_GRANT_KSC: positiveInt.default(100),
   ADMIN_GRANT_MAX_KSC: positiveInt.default(1000),
@@ -23,7 +23,7 @@ const schema = z.object({
   RATE_LIMIT_ENABLED: bool.optional(),
 
   // Blockchain anchoring worker (IMPLEMENTATION_PLAN.md §4).
-  CHAIN_ENABLED: bool.default("false"),
+  CHAIN_ENABLED: bool.default(false),
   CHAIN_RPC_URL: z.string().url().default("http://127.0.0.1:8545"),
   // Never logged or echoed back; the regex message deliberately does not include the value.
   CHAIN_OPERATOR_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/, "must be a 0x-prefixed 32-byte hex private key").optional(),
