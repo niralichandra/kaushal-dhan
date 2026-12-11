@@ -2,6 +2,7 @@ import { Link, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
 import { AnonymousOnly, RequireAdmin, RequireAuth, RequireVerified } from "./components/guards";
 import { Layout } from "./components/Layout";
+import { ToastProvider } from "./components/toast";
 import { Empty } from "./components/ui";
 import { CreditsPage, NotificationsPage, ProfilePage, SettingsPage } from "./pages/AccountPages";
 import { AdminPage } from "./pages/admin/AdminPage";
@@ -36,7 +37,7 @@ export function AppRoutes() {
         <Route path="settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
         <Route path="admin/*" element={<RequireAdmin><AdminPage /></RequireAdmin>} />
 
-        <Route path="*" element={<Empty title="Page not found" action={<Link to="/" className="btn btn-secondary">Go home</Link>}>That link doesn't lead anywhere.</Empty>} />
+        <Route path="*" element={<Empty page title="Page not found" action={<Link to="/" className="btn btn-secondary">Go home</Link>}>That link doesn't lead anywhere.</Empty>} />
       </Route>
     </Routes>
   );
@@ -44,8 +45,10 @@ export function AppRoutes() {
 
 export function App() {
   return (
-    <AuthProvider>
-      <AppRoutes />
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </ToastProvider>
   );
 }

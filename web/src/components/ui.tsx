@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ApiError } from "../api/client";
 import type { TaskStatus } from "../api/types";
 import { initials, STATUS_LABEL } from "../lib/format";
+import { useCountUp } from "../lib/interaction";
 
 type Tone = "primary" | "secondary" | "danger" | "ghost" | "accent";
 
@@ -54,10 +55,12 @@ export function ErrorState({ error, onRetry }: { error: Error; onRetry?: () => v
   );
 }
 
-export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** `page`: this is the whole page (not a section of one), so its title is the page's main heading. */
+export function Empty({ title, children, action, page }: { title: string; children?: ReactNode; action?: ReactNode; page?: boolean }) {
+  const Heading = page ? "h1" : "h3";
   return (
     <div className="empty">
-      <h3>{title}</h3>
+      <Heading>{title}</Heading>
       {children && <p>{children}</p>}
       {action}
     </div>
@@ -82,6 +85,12 @@ export function Ksc({ amount, className = "" }: { amount: number; className?: st
       {amount.toLocaleString()}<span className="unit">KSC</span>
     </span>
   );
+}
+
+/** A number that counts to its new value when it changes. */
+export function AnimatedNumber({ value }: { value: number }) {
+  const { shown, moving } = useCountUp(value);
+  return <span className={`count-up ${moving ? `moving-${moving}` : ""}`}>{shown.toLocaleString()}</span>;
 }
 
 export function Stars({ value, count }: { value: number | null; count?: number }) {
@@ -123,18 +132,34 @@ export function Pagination({ page, totalPages, onPage }: { page: number; totalPa
   );
 }
 
-/** Modal dialog with focus handling and Escape to close. */
+/** Modal dialog: focuses its first field, keeps Tab inside, closes on Escape, and returns focus when it closes. */
 export function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  // Read through a ref: callers pass inline functions, and re-running this effect on every render of the parent
+  // would move the focus back to the first field while someone is typing in another one.
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; });
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>("textarea, input, select, button");
     first?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close.current();
+      if (e.key !== "Tab" || !ref.current) return;
+      const items = [...ref.current.querySelectorAll<HTMLElement>("a[href], button, textarea, input, select")].filter((el) => !el.matches(":disabled"));
+      const inside = ref.current.contains(document.activeElement);
+      const edge = e.shiftKey ? items[0] : items.at(-1);
+      if (items.length && (!inside || document.activeElement === edge)) {
+        e.preventDefault();
+        (e.shiftKey ? items.at(-1) : items[0])!.focus();
+      }
+    };
     document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onKey); previous?.focus(); };
-  }, [onClose]);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden"; // the page behind must not scroll
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = overflow; previous?.focus(); };
+  }, []);
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} ref={ref}>
@@ -142,6 +167,21 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
         {children}
       </div>
     </div>
+  );
+}
+
+/** Replaces window.confirm: says what will happen and shows progress and errors in place. Focus starts on the safe button. */
+export function ConfirmDialog({ title, confirmLabel, children, pending, error, onConfirm, onClose }:
+  { title: string; confirmLabel: string; children: ReactNode; pending?: boolean; error?: unknown; onConfirm: () => void; onClose: () => void }) {
+  return (
+    <Dialog title={title} onClose={() => { if (!pending) onClose(); }}>
+      <p style={{ margin: "0 0 12px" }}>{children}</p>
+      <ErrorAlert error={error} />
+      <div className="actions">
+        <Button type="button" tone="ghost" onClick={onClose} disabled={pending}>Cancel</Button>
+        <Button type="button" tone="danger" onClick={onConfirm} loading={pending}>{confirmLabel}</Button>
+      </div>
+    </Dialog>
   );
 }
 

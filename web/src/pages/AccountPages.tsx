@@ -5,8 +5,8 @@ import { auth, credits, listings, notifications, profiles } from "../api/endpoin
 import type { Profile, SkillLevel } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { ListingCard } from "../components/ListingCard";
-import { Alert, Avatar, Button, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Pagination, Stars, useSubmit } from "../components/ui";
-import { formatDate, formatDateTime, NOTIFICATION_TEXT, timeAgo, TX_LABEL } from "../lib/format";
+import { Alert, AnimatedNumber, Avatar, Button, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Pagination, Stars, useSubmit } from "../components/ui";
+import { formatDate, formatDateTime, notificationText, timeAgo, TX_LABEL } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 import { hasWallet, shortAddress, signChallenge } from "../lib/wallet";
 
@@ -25,7 +25,7 @@ export function CreditsPage() {
       <div className="stack">
         <div className="balance-hero">
           <div className="k">Available to spend</div>
-          <div className="v">{balance ? balance.available.toLocaleString() : "—"}<small>KSC</small></div>
+          <div className="v">{balance ? <AnimatedNumber value={balance.available} /> : "—"}<small>KSC</small></div>
         </div>
         {balance && (
           <div className="stat-grid">
@@ -330,7 +330,7 @@ export function NotificationsPage() {
         <>
           <div className="card" style={{ padding: 0, overflow: "hidden" }}>
             {list.data!.items.map((n) => {
-              const text = (NOTIFICATION_TEXT[n.type] ?? (() => n.type))(String(n.data.title ?? "your task"));
+              const text = notificationText(n);
               const href = n.data.taskId ? `/tasks/${n.data.taskId}` : n.type === "CREDITS_GRANTED" ? "/credits" : null;
               return (
                 <a key={n.id} href={href ?? "#"} className={`notif ${n.readAt ? "" : "unread"}`}

@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { listings } from "../api/endpoints";
 import type { ListingQuery, ListingSort } from "../api/types";
 import { ListingCard } from "../components/ListingCard";
 import { Button, Empty, ErrorState, Pagination, Skeleton } from "../components/ui";
 import { pluralize } from "../lib/format";
+import { useSlashToFocus } from "../lib/interaction";
 import { useAsync } from "../lib/useAsync";
 
 const SORT_LABELS: Record<ListingSort, string> = {
@@ -20,6 +21,13 @@ interface ActiveFilter {
   /** URL params to remove when this chip is dismissed. */
   clear: Record<string, undefined>;
 }
+
+const DEBOUNCE_MS = 350;
+
+/** The fields that apply while typing. Kept apart from the URL so typing is never interrupted by a navigation. */
+interface Draft { q: string; minPrice: string; maxPrice: string }
+const draftOf = (p: URLSearchParams): Draft => ({ q: p.get("q") ?? "", minPrice: p.get("minPrice") ?? "", maxPrice: p.get("maxPrice") ?? "" });
+const sameDraft = (a: Draft, b: Draft) => a.q === b.q && a.minPrice === b.minPrice && a.maxPrice === b.maxPrice;
 
 const toInt = (v: string | null) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
 
@@ -40,28 +48,47 @@ export function BrowsePage() {
   const results = useAsync(() => listings.search(query), [key]);
   const cats = useAsync(() => listings.categories(), []);
 
-  const [text, setText] = useState(query.q ?? "");
-  const [minPrice, setMinPrice] = useState(params.get("minPrice") ?? "");
-  const [maxPrice, setMaxPrice] = useState(params.get("maxPrice") ?? "");
+  const [draft, setDraft] = useState<Draft>(() => draftOf(params));
+  const applied = useRef(draftOf(params)); // what the URL held when we last wrote or read it
+  useSlashToFocus("browse-q");
+
+  // Follow changes made elsewhere (back button, removed chip), but not our own, which may lag behind the typing.
   useEffect(() => {
-    setText(params.get("q") ?? "");
-    setMinPrice(params.get("minPrice") ?? "");
-    setMaxPrice(params.get("maxPrice") ?? "");
+    const fromUrl = draftOf(params);
+    if (sameDraft(fromUrl, applied.current)) return;
+    applied.current = fromUrl;
+    setDraft(fromUrl);
   }, [params]);
 
-  function update(changes: Record<string, string | number | undefined>) {
+  const priceConflict = draft.minPrice !== "" && draft.maxPrice !== "" && Number(draft.minPrice) > Number(draft.maxPrice);
+
+  function applyDraft() {
+    const next = { ...draft, q: draft.q.trim() };
+    if (priceConflict || sameDraft(next, draftOf(params))) return;
+    // One history entry per search, not one per keystroke: Back leaves the search in a single step.
+    const refining = !sameDraft(draftOf(params), { q: "", minPrice: "", maxPrice: "" });
+    applied.current = next;
+    update({ ...next }, refining);
+  }
+  useEffect(() => {
+    const timer = window.setTimeout(applyDraft, DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, params]);
+
+  function update(changes: Record<string, string | number | undefined>, replace = false) {
     const next = new URLSearchParams(params);
     for (const [k, v] of Object.entries(changes)) {
       if (v === undefined || v === "") next.delete(k);
       else next.set(k, String(v));
     }
     if (!("page" in changes)) next.delete("page"); // any filter change returns to page 1
-    setParams(next);
+    setParams(next, { replace });
   }
 
-  function applyText(e: FormEvent) {
+  function applyNow(e: FormEvent) {
     e.preventDefault();
-    update({ q: text.trim() || undefined });
+    applyDraft();
   }
 
   const activeCategory = cats.data?.categories.find((c) => c.slug === query.category);
@@ -80,6 +107,7 @@ export function BrowsePage() {
   const hasFilters = activeFilters.length > 0;
 
   function resetFilters() {
+    setDraft({ q: "", minPrice: "", maxPrice: "" }); // also drops anything typed but not applied yet
     update({ q: undefined, category: undefined, skill: undefined, minPrice: undefined, maxPrice: undefined });
     document.getElementById("browse-q")?.focus(); // the removed chips took focus with them
   }
@@ -91,10 +119,13 @@ export function BrowsePage() {
           <h1>{activeCategory ? activeCategory.name : query.skill ? `Services by people skilled in “${query.skill}”` : "Explore services"}</h1>
           <p>{results.data ? pluralize(results.data.total, "service") + " available" : " "}</p>
         </div>
-        <form className="search-bar" style={{ marginTop: 0, flex: "1 1 320px", maxWidth: 440 }} role="search" onSubmit={applyText}>
+        <form className="search-bar" style={{ marginTop: 0, flex: "1 1 320px", maxWidth: 440 }} role="search" onSubmit={applyNow}>
           <label htmlFor="browse-q" className="visually-hidden">Search</label>
-          <input id="browse-q" className="input" placeholder="Search services" value={text} onChange={(e) => setText(e.target.value)} />
-          <Button type="submit">Search</Button>
+          <div className="search-field">
+            <input id="browse-q" className="input" placeholder="Search services" autoComplete="off" value={draft.q} onChange={(e) => setDraft({ ...draft, q: e.target.value })} />
+            {results.loading && results.data ? <span className="spinner search-status" aria-hidden />
+              : !draft.q && <kbd className="kbd" aria-hidden title="Press / to search">/</kbd>}
+          </div>
         </form>
       </div>
 
@@ -121,20 +152,21 @@ export function BrowsePage() {
           <div className="stack-sm">
             <span className="label">Category</span>
             <div className="chips">
-              <button className={`chip ${!query.category ? "active" : ""}`} onClick={() => update({ category: undefined })}>All</button>
+              <button className={`chip ${!query.category ? "active" : ""}`} aria-pressed={!query.category} onClick={() => update({ category: undefined })}>All</button>
               {cats.data?.categories.map((c) => (
                 <button key={c.slug} className={`chip ${query.category === c.slug ? "active" : ""}`} aria-pressed={query.category === c.slug}
                   onClick={() => update({ category: c.slug })}>{c.name}</button>
               ))}
             </div>
           </div>
-          <form className="stack-sm" onSubmit={(e) => { e.preventDefault(); update({ minPrice: minPrice || undefined, maxPrice: maxPrice || undefined }); }}>
+          <form className="stack-sm" onSubmit={applyNow}>
             <span className="label">Price (KSC)</span>
             <div className="form-row" style={{ gap: 8, gridTemplateColumns: "1fr 1fr" }}>
-              <div className="field"><label htmlFor="minp">Min</label><input id="minp" className="input" inputMode="numeric" pattern="\d*" value={minPrice} onChange={(e) => setMinPrice(e.target.value.replace(/\D/g, ""))} /></div>
-              <div className="field"><label htmlFor="maxp">Max</label><input id="maxp" className="input" inputMode="numeric" pattern="\d*" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value.replace(/\D/g, ""))} /></div>
+              <div className="field"><label htmlFor="minp">Min</label><input id="minp" className="input" inputMode="numeric" pattern="\d*" value={draft.minPrice} aria-invalid={priceConflict || undefined} onChange={(e) => setDraft({ ...draft, minPrice: e.target.value.replace(/\D/g, "") })} /></div>
+              <div className="field"><label htmlFor="maxp">Max</label><input id="maxp" className="input" inputMode="numeric" pattern="\d*" value={draft.maxPrice} aria-invalid={priceConflict || undefined} onChange={(e) => setDraft({ ...draft, maxPrice: e.target.value.replace(/\D/g, "") })} /></div>
             </div>
-            <Button tone="secondary" size="sm" type="submit">Apply price</Button>
+            {priceConflict && <span className="small" style={{ color: "var(--danger)" }} role="status">Min is higher than max.</span>}
+            <button type="submit" className="visually-hidden" tabIndex={-1} aria-hidden>Apply</button>
           </form>
           <div className="field">
             <label htmlFor="sort" className="label">Sort by</label>
@@ -152,7 +184,7 @@ export function BrowsePage() {
             <div className="grid grid-listings">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} height={220} />)}</div>
           ) : results.data && results.data.items.length > 0 ? (
             <>
-              <div className="grid grid-listings" style={{ opacity: results.loading ? 0.6 : 1 }}>
+              <div className={`grid grid-listings ${results.loading ? "refreshing" : ""}`}>
                 {results.data.items.map((l) => <ListingCard key={l.id} listing={l} />)}
               </div>
               <Pagination page={results.data.page} totalPages={results.data.totalPages} onPage={(p) => update({ page: p })} />

@@ -6,7 +6,8 @@ import type { Listing, ListingInput } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
 import { bookingFaq, FaqEditor, FaqList, useFaqEditor } from "../components/Faq";
 import { ListingCard } from "../components/ListingCard";
-import { Alert, Avatar, Button, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Stars, useSubmit } from "../components/ui";
+import { useToast } from "../components/toast";
+import { Alert, Avatar, Button, ConfirmDialog, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Stars, useSubmit } from "../components/ui";
 import { formatDate } from "../lib/format";
 import { useAsync } from "../lib/useAsync";
 
@@ -57,9 +58,14 @@ function RequestPanel({ listing }: { listing: Listing }) {
         {(p) => <textarea {...p} className="textarea" maxLength={5000} value={requirements} onChange={(e) => setRequirements(e.target.value)} />}
       </Field>
       {available !== undefined && (
-        <div className="row-between small">
-          <span className="muted">Your available balance</span>
-          <Ksc amount={available} />
+        <div className="cost-preview">
+          <div className="row-between small"><span className="muted">Your available balance</span><Ksc amount={available} /></div>
+          {!short && (
+            <>
+              <div className="cost-bar" aria-hidden><span style={{ width: `${available ? (listing.priceKsc / available) * 100 : 0}%` }} /></div>
+              <div className="row-between small"><span className="muted">Left after this request</span><strong><Ksc amount={available - listing.priceKsc} /></strong></div>
+            </>
+          )}
         </div>
       )}
       {short && <Alert tone="warning">You need {listing.priceKsc - available!} more KSC for this service.</Alert>}
@@ -167,6 +173,8 @@ function ListingForm({ listing, initial, categories, onStatusChanged }: { listin
   const [form, setForm] = useState(initial);
   const save = useSubmit((body: ListingInput) => (listing ? listings.update(listing.id, body) : listings.create(body)));
   const setStatus = useSubmit((status: "ACTIVE" | "PAUSED" | "ARCHIVED") => listings.update(listing!.id, { status }));
+  const [archiving, setArchiving] = useState(false);
+  const toast = useToast();
   const faqEditor = useFaqEditor(initial.faqs ?? []);
   const [submittedFaqKeys, setSubmittedFaqKeys] = useState<string[]>([]);
   const fe = save.fieldErrors;
@@ -178,7 +186,10 @@ function ListingForm({ listing, initial, categories, onStatusChanged }: { listin
     const { faqs, keys } = faqEditor.submittable();
     setSubmittedFaqKeys(keys);
     const r = await save.run({ ...form, title: form.title.trim(), description: form.description.trim(), faqs });
-    if (r.ok) navigate(`/listings/${r.value.listing.id}`);
+    if (r.ok) {
+      toast({ message: listing ? "Changes saved" : "Your service is live" });
+      navigate(`/listings/${r.value.listing.id}`);
+    }
   }
 
   const num = (k: "priceKsc" | "deliveryDays") => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -228,18 +239,25 @@ function ListingForm({ listing, initial, categories, onStatusChanged }: { listin
       {listing && (
         <div className="card-flat stack" style={{ marginTop: 20 }}>
           <h2 style={{ fontSize: "1.1rem", margin: 0 }}>Visibility</h2>
-          <ErrorAlert error={setStatus.error} />
+          <ErrorAlert error={archiving ? null : setStatus.error} />
           <div className="row-between">
             <span className="muted small">{listing.status === "ACTIVE" ? "Visible in search and open for requests." : "Paused: hidden from search; existing tasks continue."}</span>
             <div className="row">
               {listing.status === "ACTIVE"
-                ? <Button tone="secondary" loading={setStatus.pending} onClick={async () => { if ((await setStatus.run("PAUSED")).ok) onStatusChanged(); }}>Pause</Button>
-                : <Button tone="secondary" loading={setStatus.pending} onClick={async () => { if ((await setStatus.run("ACTIVE")).ok) onStatusChanged(); }}>Reactivate</Button>}
-              <Button tone="danger" loading={setStatus.pending} onClick={async () => {
-                if (window.confirm("Archive this listing? It will disappear permanently; existing tasks are unaffected.") && (await setStatus.run("ARCHIVED")).ok) navigate("/me/listings");
-              }}>Archive</Button>
+                ? <Button tone="secondary" loading={setStatus.pending} onClick={async () => { if ((await setStatus.run("PAUSED")).ok) { toast({ message: "Listing paused" }); onStatusChanged(); } }}>Pause</Button>
+                : <Button tone="secondary" loading={setStatus.pending} onClick={async () => { if ((await setStatus.run("ACTIVE")).ok) { toast({ message: "Listing is live again" }); onStatusChanged(); } }}>Reactivate</Button>}
+              <Button tone="danger" disabled={setStatus.pending} onClick={() => { setStatus.setError(null); setArchiving(true); }}>Archive</Button>
             </div>
           </div>
+          {archiving && (
+            <ConfirmDialog title="Archive this listing?" confirmLabel="Archive" pending={setStatus.pending} error={setStatus.error}
+              onClose={() => { setArchiving(false); setStatus.setError(null); }}
+              onConfirm={async () => {
+                if ((await setStatus.run("ARCHIVED")).ok) { toast({ message: "Listing archived" }); navigate("/me/listings"); }
+              }}>
+              It will disappear permanently. Existing tasks are not affected.
+            </ConfirmDialog>
+          )}
         </div>
       )}
     </div>

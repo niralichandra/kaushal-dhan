@@ -1,4 +1,4 @@
-import type { CreditTxType, TaskStatus } from "../api/types";
+import type { CreditTxType, Notification, TaskStatus } from "../api/types";
 
 const dateFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 const dateTimeFmt = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -54,6 +54,9 @@ export const NOTIFICATION_TEXT: Record<string, (title: string) => string> = {
   REVIEW_RECEIVED: (t) => `You received a review for “${t}”`,
   CREDITS_GRANTED: () => "You received a credit grant",
 };
+
+export const notificationText = (n: Pick<Notification, "type" | "data">) =>
+  (NOTIFICATION_TEXT[n.type] ?? (() => n.type))(String(n.data.title ?? "your task"));
 
 export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";

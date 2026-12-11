@@ -3,7 +3,8 @@ import { Link, NavLink, Route, Routes } from "react-router-dom";
 import { admin } from "../../api/endpoints";
 import type { AdminDispute, AdminStats, AdminUser } from "../../api/types";
 import { useAuth } from "../../auth/AuthContext";
-import { Alert, Button, Dialog, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Pagination, useSubmit } from "../../components/ui";
+import { useToast } from "../../components/toast";
+import { Alert, Button, ConfirmDialog, Dialog, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Pagination, useSubmit } from "../../components/ui";
 import { formatDate, STATUS_LABEL, timeAgo } from "../../lib/format";
 import { useAsync } from "../../lib/useAsync";
 
@@ -162,6 +163,8 @@ function Users() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [granting, setGranting] = useState<AdminUser | null>(null);
+  const [suspending, setSuspending] = useState<AdminUser | null>(null);
+  const toast = useToast();
   const { data, error, loading, reload } = useAsync(() => admin.users(query, page), [query, page]);
   const update = useSubmit((id: string, body: { status?: "ACTIVE" | "SUSPENDED" }) => admin.updateUser(id, body));
 
@@ -172,7 +175,7 @@ function Users() {
         <input id="user-q" className="input" placeholder="Search by name or email" value={q} onChange={(e) => setQ(e.target.value)} />
         <Button type="submit" tone="secondary">Search</Button>
       </form>
-      <ErrorAlert error={update.error} />
+      <ErrorAlert error={suspending ? null : update.error} />
       {loading && !data ? <LoadingBlock /> : error ? <ErrorState error={error} onRetry={reload} /> : (
         <>
           <div className="table-wrap">
@@ -195,9 +198,8 @@ function Users() {
                         {u.id !== me?.id && (
                           <Button size="sm" tone={u.status === "ACTIVE" ? "danger" : "secondary"} disabled={update.pending}
                             onClick={async () => {
-                              const suspending = u.status === "ACTIVE";
-                              if (suspending && !window.confirm(`Suspend ${u.displayName}? They'll be signed out and can't log in.`)) return;
-                              if ((await update.run(u.id, { status: suspending ? "SUSPENDED" : "ACTIVE" })).ok) reload();
+                              if (u.status === "ACTIVE") { update.setError(null); setSuspending(u); return; }
+                              if ((await update.run(u.id, { status: "ACTIVE" })).ok) { toast({ message: `${u.displayName} reinstated` }); reload(); }
                             }}>
                             {u.status === "ACTIVE" ? "Suspend" : "Reinstate"}
                           </Button>
@@ -212,7 +214,16 @@ function Users() {
           <Pagination page={data!.page} totalPages={data!.totalPages} onPage={setPage} />
         </>
       )}
-      {granting && <GrantDialog user={granting} onClose={() => setGranting(null)} onDone={() => { setGranting(null); reload(); }} />}
+      {granting && <GrantDialog user={granting} onClose={() => setGranting(null)} onDone={() => { toast({ message: `Credits granted to ${granting.displayName}` }); setGranting(null); reload(); }} />}
+      {suspending && (
+        <ConfirmDialog title={`Suspend ${suspending.displayName}?`} confirmLabel="Suspend" pending={update.pending} error={update.error}
+          onClose={() => { setSuspending(null); update.setError(null); }}
+          onConfirm={async () => {
+            if ((await update.run(suspending.id, { status: "SUSPENDED" })).ok) { toast({ message: `${suspending.displayName} suspended` }); setSuspending(null); reload(); }
+          }}>
+          They'll be signed out and can't log in until you reinstate them.
+        </ConfirmDialog>
+      )}
     </div>
   );
 }

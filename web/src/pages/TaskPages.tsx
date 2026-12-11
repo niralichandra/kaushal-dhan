@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { tasks } from "../api/endpoints";
 import type { TaskDetail, TaskStatus } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { useToast } from "../components/toast";
 import { Alert, Avatar, Button, Dialog, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Pagination, StatusBadge, useSubmit } from "../components/ui";
 import { formatDateTime, STATUS_LABEL, timeAgo } from "../lib/format";
-import { availableActions, nextStepHint, type ActionSpec } from "../lib/taskActions";
+import { useVisibleInterval } from "../lib/interaction";
+import { ACTION_DONE, availableActions, FINAL_STATUSES, isMyTurn, nextStepHint, type ActionSpec } from "../lib/taskActions";
 import { useAsync } from "../lib/useAsync";
 
 type RoleTab = "any" | "client" | "provider";
@@ -66,7 +68,10 @@ export function TasksPage() {
                       <span className="when"> · updated {timeAgo(t.updatedAt)}</span>
                     </div>
                   </div>
-                  <StatusBadge status={t.status} />
+                  <span className="row" style={{ gap: 6, justifyContent: "flex-end" }}>
+                    {isMyTurn(t.status, iAmClient ? "CLIENT" : "PROVIDER") && <span className="badge badge-turn badge-plain">Your turn</span>}
+                    <StatusBadge status={t.status} />
+                  </span>
                   <span className={iAmClient ? "" : "muted"}><Ksc amount={t.priceKsc} /></span>
                 </div>
               );
@@ -86,7 +91,7 @@ function Progress({ status }: { status: TaskStatus }) {
   if (idx < 0) return null;
   return (
     <div className="progress" role="img" aria-label={`Step ${idx + 1} of ${FLOW.length}: ${STATUS_LABEL[status]}`}>
-      {FLOW.map((s, i) => <span key={s} className={i < idx || status === "COMPLETED" ? "done" : i === idx ? "current" : ""} />)}
+      {FLOW.map((s, i) => <span key={s} className={i < idx || status === "COMPLETED" ? "done" : i === idx ? "current" : ""}>{STATUS_LABEL[s]}</span>)}
     </div>
   );
 }
@@ -109,13 +114,14 @@ const EVENT_TEXT: Record<string, string> = {
 function ActionBar({ task, role, onDone }: { task: TaskDetail; role: "CLIENT" | "PROVIDER"; onDone: (t: TaskDetail) => void }) {
   const [active, setActive] = useState<ActionSpec | null>(null);
   const [note, setNote] = useState("");
+  const toast = useToast();
   const act = useSubmit((spec: ActionSpec, n?: string) => tasks.act(task.id, spec.action, n));
   const actions = availableActions(task.status, role);
   if (actions.length === 0) return null;
 
   async function perform(spec: ActionSpec, n?: string) {
     const r = await act.run(spec, n);
-    if (r.ok) { setActive(null); setNote(""); onDone(r.value.task); }
+    if (r.ok) { setActive(null); setNote(""); toast({ message: ACTION_DONE[spec.action] }); onDone(r.value.task); }
   }
 
   function start(spec: ActionSpec) {
@@ -155,19 +161,25 @@ function ActionBar({ task, role, onDone }: { task: TaskDetail; role: "CLIENT" | 
   );
 }
 
+const RATING_WORDS = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
+
 function ReviewForm({ task, onDone }: { task: TaskDetail; onDone: (t: TaskDetail) => void }) {
   const [rating, setRating] = useState(0);
+  const [hovered, setHovered] = useState(0);
+  const toast = useToast();
+  const shown = hovered || rating;
   const [comment, setComment] = useState("");
   const submit = useSubmit(() => tasks.review(task.id, rating, comment.trim()));
   return (
-    <form className="card-flat stack" onSubmit={async (e) => { e.preventDefault(); const r = await submit.run(); if (r.ok) onDone(r.value.task); }}>
+    <form className="card-flat stack" onSubmit={async (e) => { e.preventDefault(); const r = await submit.run(); if (r.ok) { toast({ message: "Review published" }); onDone(r.value.task); } }}>
       <h2 style={{ fontSize: "1.1rem", margin: 0 }}>Leave a review</h2>
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="label">Rating</legend>
-        <div className="rating-input">
+        <div className="rating-input" onMouseLeave={() => setHovered(0)}>
           {[1, 2, 3, 4, 5].map((n) => (
-            <button type="button" key={n} className={n <= rating ? "on" : ""} aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={n === rating} onClick={() => setRating(n)}>★</button>
+            <button type="button" key={n} className={n <= shown ? "on" : ""} aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={n === rating} onMouseEnter={() => setHovered(n)} onClick={() => setRating(n)}>★</button>
           ))}
+          <span className="small muted" aria-hidden>{RATING_WORDS[shown]}</span>
         </div>
       </fieldset>
       <Field label="Comment (optional)">{(p) => <textarea {...p} className="textarea" maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />}</Field>
@@ -177,11 +189,28 @@ function ReviewForm({ task, onDone }: { task: TaskDetail; onDone: (t: TaskDetail
   );
 }
 
+const LIVE_MS = 10_000;
+
+/** The server only ever appends to these, so fewer of them means an older answer that arrived late. */
+const version = (t: TaskDetail) => t.events.length + t.reviews.length;
+
 export function TaskDetailPage() {
   const { id = "" } = useParams();
   const location = useLocation();
   const { me, refreshCounters } = useAuth();
   const { data, error, loading, reload, setData } = useAsync(() => tasks.get(id), [id]);
+  const current = useRef(data?.task);
+  useEffect(() => { current.current = data?.task; });
+
+  // Show what the other person does without a reload. Failures are ignored: the next check simply tries again.
+  useVisibleInterval(() => {
+    tasks.get(id).then(({ task }) => {
+      const shown = current.current;
+      if (!shown || shown.id !== task.id) return;
+      if (version(task) > version(shown)) { setData({ task }); refreshCounters(); }
+      else if (version(task) === version(shown) && task.autoReleaseAt !== shown.autoReleaseAt) setData({ task });
+    }, () => {});
+  }, LIVE_MS, !!data && !FINAL_STATUSES.includes(data.task.status));
 
   if (loading && !data) return <LoadingBlock />;
   if (error || !data) return <ErrorState error={error ?? new Error("Not found")} onRetry={reload} />;
@@ -235,7 +264,7 @@ export function TaskDetailPage() {
             <h2 style={{ fontSize: "1.05rem" }}>Timeline</h2>
             <ol className="timeline">
               {t.events.map((e, i) => (
-                <li key={i}>
+                <li key={i} className="timeline-item">
                   <span className="dot" aria-hidden />
                   <div><strong>{e.actorId === me?.id ? "You" : e.actorName ?? "Kaushal Dhan"}</strong> {EVENT_TEXT[e.action] ?? e.action}</div>
                   <time className="small muted" dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
