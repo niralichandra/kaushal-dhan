@@ -26,6 +26,13 @@ const schema = z.object({
   ADMIN_PASSWORD: z.string().min(12).optional(),
   RATE_LIMIT_ENABLED: bool.optional(),
 
+  // Outgoing email. Without SMTP_HOST, messages are printed to the console.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().regex(/^[^\r\n]*[^\s@<]+@[^\s@>]+>?$/, "must be an address such as: Kaushal Dhan <no-reply@example.com>").optional(),
+
   // Blockchain anchoring worker (IMPLEMENTATION_PLAN.md §4).
   CHAIN_ENABLED: bool.default(false),
   CHAIN_RPC_URL: z.string().url().default("http://127.0.0.1:8545"),
@@ -38,6 +45,11 @@ const schema = z.object({
   CHAIN_CONFIRMATIONS: positiveInt.default(1),
   CHAIN_TX_TIMEOUT_MS: positiveInt.default(120_000),
 }).superRefine((c, ctx) => {
+  const missing = (key: string, message: string) => ctx.addIssue({ code: "custom", path: [key], message });
+  if (c.SMTP_HOST && !c.MAIL_FROM) missing("MAIL_FROM", "is required when SMTP_HOST is set");
+  if (!c.SMTP_HOST && (c.SMTP_USER || c.SMTP_PASS)) missing("SMTP_HOST", "is required when SMTP_USER or SMTP_PASS is set");
+  if (c.SMTP_USER && !c.SMTP_PASS) missing("SMTP_PASS", "is required when SMTP_USER is set");
+  if (c.SMTP_PASS && !c.SMTP_USER) missing("SMTP_USER", "is required when SMTP_PASS is set");
   if (c.NODE_ENV !== "production") return;
   if (c.CHAIN_ENABLED && c.CHAIN_OPERATOR_KEY?.toLowerCase() === EXAMPLE_OPERATOR_KEY) {
     ctx.addIssue({ code: "custom", path: ["CHAIN_OPERATOR_KEY"], message: "is the publicly known Hardhat test key; use a private key in production" });
@@ -59,6 +71,14 @@ export interface ChainConfig {
   txTimeoutMs: number;
 }
 
+export interface MailConfig {
+  host: string;
+  port: number;
+  user?: string;
+  pass?: string;
+  from: string;
+}
+
 export interface Config {
   env: "development" | "test" | "production";
   port: number;
@@ -73,6 +93,8 @@ export interface Config {
   adminEmail?: string;
   adminPassword?: string;
   rateLimitEnabled: boolean;
+  /** Undefined: emails are printed to the console. */
+  mail?: MailConfig;
   chain: ChainConfig;
 }
 
@@ -99,6 +121,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     adminEmail: c.ADMIN_EMAIL,
     adminPassword: c.ADMIN_PASSWORD,
     rateLimitEnabled: c.RATE_LIMIT_ENABLED ?? c.NODE_ENV !== "test",
+    mail: c.SMTP_HOST && c.MAIL_FROM
+      ? { host: c.SMTP_HOST, port: c.SMTP_PORT, user: c.SMTP_USER, pass: c.SMTP_PASS, from: c.MAIL_FROM }
+      : undefined,
     chain: {
       enabled: c.CHAIN_ENABLED,
       rpcUrl: c.CHAIN_RPC_URL,

@@ -13,6 +13,7 @@
     "dev:web": "npm run dev -w web",
     "db:seed": "npm run seed -w server",
     "db:seed:demo": "npm run seed:demo -w server",
+    "mail:test": "npm run mail:test -w server --",
     "chain": "npm run node -w contracts",
     "chain:deploy": "npm run deploy:local -w contracts",
     "chain:resync": "npm run chain:resync -w server --",

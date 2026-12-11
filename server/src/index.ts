@@ -6,12 +6,13 @@ import { loadConfig } from "./config.js";
 import type { AppContext } from "./context.js";
 import { openDb } from "./db/index.js";
 import { purgeExpired } from "./db/maintenance.js";
-import { ConsoleMailer } from "./lib/mailer.js";
+import { createMailer, SmtpMailer } from "./lib/mailer.js";
 import { releaseOverdue, remindClients } from "./modules/tasks/service.js";
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
-const ctx: AppContext = { db, config, mailer: new ConsoleMailer(), log: (err) => console.error(err) };
+const mailer = createMailer(config);
+const ctx: AppContext = { db, config, mailer, log: (err) => console.error(err) };
 const app = createApp(ctx);
 
 let worker: ChainWorker | undefined;
@@ -24,6 +25,20 @@ if (config.chain.enabled) {
     log: (level, msg) => console[level](`[chain] ${msg}`),
   });
   console.log(`[chain] anchoring to ${config.chain.rpcUrl} as operator ${gateway.operatorAddress}`);
+}
+
+function reportMailStatus() {
+  if (mailer instanceof SmtpMailer) {
+    // Not fatal: the mail server may only be down for a moment, and the rest of the site works without it.
+    mailer.verify().then(
+      () => console.log(`[mail] connected to ${config.mail!.host}; sending as ${config.mail!.from}`),
+      (err: Error) => console.error(`[mail] SMTP check failed, emails will not be delivered: ${err.message}`),
+    );
+  } else if (config.env === "production") {
+    console.warn("[mail] WARNING: SMTP is not configured. Users receive no emails, and password reset links are written to this log.");
+  } else {
+    console.log("[mail] SMTP not configured; emails are printed here");
+  }
 }
 
 function housekeeping() {
@@ -42,6 +57,7 @@ const server = app.listen(config.port, (err?: Error) => {
   }
   // Only once the port is ours: a second instance started by mistake must not run a second worker.
   worker?.start();
+  reportMailStatus();
   housekeeping();
   setInterval(housekeeping, 3_600_000).unref();
   console.log(`Kaushal Dhan API listening on http://localhost:${config.port} (${config.env})`);

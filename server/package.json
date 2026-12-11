@@ -11,6 +11,7 @@
     "seed": "tsx src/db/seed.ts",
     "seed:demo": "tsx src/db/seed.ts --demo",
     "test": "vitest run --passWithNoTests",
+    "mail:test": "tsx src/mail-test.ts",
     "chain:resync": "tsx src/chain/resync.ts"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",
+    "nodemailer": "^10.6.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
