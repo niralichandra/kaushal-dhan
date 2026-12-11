@@ -6,7 +6,7 @@
   --surface-2: #efe9de;
   --ink: #1c2420;
   --ink-2: #3a4540;
-  --muted: #646d67;
+  --muted: #616a64;
   --line: #e2dacb;
   --line-strong: #cfc4b1;
 
@@ -14,7 +14,7 @@
   --brand-hover: #2a4c44;
   --brand-ink: #fdfaf3;
   --brand-soft: #e3ece7;
-  --accent: #b86e0e;          /* marigold, darkened for text contrast */
+  --accent: #995c0c;          /* marigold, darkened for text contrast (≥ 4.5:1 on bg, surface and accent-soft) */
   --accent-bright: #e8a33d;
   --accent-soft: #fbeed6;
 
@@ -24,6 +24,8 @@
   --warning-soft: #fbefcf;
   --danger: #ad3a2a;
   --danger-soft: #f9e2dd;
+  --danger-ink: #ffffff;       /* text on a solid --danger fill */
+  --star-off: #90887b;         /* unselected rating stars (≥ 3:1, they are buttons in the rating input) */
   --info: #2b5a84;
   --info-soft: #e1ebf4;
 
@@ -68,6 +70,8 @@
     --warning-soft: #322a15;
     --danger: #f08f7e;
     --danger-soft: #3a201b;
+    --danger-ink: #3a1510;
+    --star-off: #6b736f;
     --info: #8fbbe3;
     --info-soft: #1a2633;
 
@@ -140,7 +144,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .icon-btn:hover { background: var(--surface-2); color: var(--ink); }
 .dot-badge {
   position: absolute; top: 3px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px;
-  border-radius: 999px; background: var(--danger); color: #fff; font-size: 0.7rem; font-weight: 700;
+  border-radius: 999px; background: var(--danger); color: var(--danger-ink); font-size: 0.7rem; font-weight: 700;
   display: grid; place-items: center; border: 2px solid var(--bg);
 }
 .menu { position: relative; }
@@ -212,7 +216,12 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
   font: 600 0.95rem/1 var(--font-body); text-decoration: none; cursor: pointer; white-space: nowrap;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+/* Disabled: neutral but still readable (fading with opacity dropped text below 4.5:1). A button that is only
+   busy (loading) keeps its colours — it is working, not unavailable. */
+.btn:disabled { cursor: not-allowed; }
+.btn:disabled:not([aria-busy]) { background: var(--surface-2); color: var(--muted); border-color: var(--line); }
+.btn-ghost:disabled:not([aria-busy]) { background: none; border-color: transparent; }
+.btn[aria-busy] { cursor: progress; }
 .btn-primary { background: var(--brand); color: var(--brand-ink); }
 .btn-primary:hover:not(:disabled) { background: var(--brand-hover); color: var(--brand-ink); }
 .btn-secondary { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
@@ -286,7 +295,7 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .ksc .unit { font-size: 0.72em; font-weight: 700; color: var(--accent); margin-left: 3px; letter-spacing: 0.04em; }
 
 .stars { color: var(--accent-bright); letter-spacing: 1px; white-space: nowrap; }
-.stars .off { color: var(--line-strong); }
+.stars .off { color: var(--star-off); }
 
 .listing-card { display: flex; flex-direction: column; gap: 10px; height: 100%; }
 .listing-card .title { font-family: var(--font-display); font-size: 1.12rem; font-weight: 600; line-height: 1.3; margin: 0; }
@@ -297,6 +306,18 @@ code { font-family: var(--font-mono); font-size: 0.9em; }
 .chip:hover { color: var(--ink); border-color: var(--line-strong); }
 .chip.active { background: var(--brand); color: var(--brand-ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+ul.chips { list-style: none; margin: 0; padding: 0; }
+
+/* Active filters bar (Explore page): one removable chip per filter + reset. */
+.active-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 16px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.chip-removable { gap: 6px; background: var(--brand-soft); color: var(--brand); padding-right: 6px; }
+.chip-removable .x { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  font-size: 0.95rem; line-height: 1; background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.chip-removable:hover { color: var(--brand); border-color: var(--brand); }
+.chip-removable:hover .x { background: var(--brand); color: var(--brand-ink); }
+.reset-filters { margin-left: auto; }
+@media (max-width: 560px) { .reset-filters { margin-left: 0; } }
 
 .hero { padding: 40px 0 8px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px; align-items: center; }
 .hero h1 { font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.08; margin-bottom: 16px; }
@@ -377,9 +398,32 @@ table.table { width: 100%; border-collapse: collapse; font-size: 0.925rem; }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
 .rating-input { display: flex; gap: 4px; }
-.rating-input button { background: none; border: 0; font-size: 1.7rem; line-height: 1; cursor: pointer; color: var(--line-strong); padding: 2px; }
+.rating-input button { background: none; border: 0; font-size: 1.7rem; line-height: 1; cursor: pointer; color: var(--star-off); padding: 2px; }
 .rating-input button.on { color: var(--accent-bright); }
 
 .filters .field { gap: 4px; }
 .filters .field label { font-size: 0.8rem; color: var(--muted); }
 .mono { font-family: var(--font-mono); font-size: 0.85em; overflow-wrap: anywhere; }
+
+/* ── FAQ accordion ─────────────────────────────────────────────────────────────────────────────── */
+.faq details { border-top: 1px solid var(--line); }
+.faq details:first-child { border-top: 0; }
+.faq summary {
+  list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 12px 0; font-weight: 600;
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after {
+  content: ""; flex: none; width: 9px; height: 9px; margin-right: 4px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg) translateY(-3px); transition: transform 0.15s ease;
+}
+.faq details[open] summary::after { transform: rotate(-135deg) translateY(-2px); }
+.faq summary:hover { color: var(--accent); }
+.faq details p { margin: 0 0 14px; color: var(--ink-2); white-space: pre-wrap; }
+@media (prefers-reduced-motion: reduce) { .faq summary::after { transition: none; } }
+
+.faq-editor { border: 0; padding: 0; margin: 0; min-width: 0; }
+.faq-editor legend { padding: 0; margin-bottom: 4px; }
+.faq-row { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.faq-editor .error { color: var(--danger); font-weight: 500; }

@@ -4,6 +4,7 @@ import { ApiError } from "../api/client";
 import { listings, tasks } from "../api/endpoints";
 import type { Listing, ListingInput } from "../api/types";
 import { useAuth } from "../auth/AuthContext";
+import { bookingFaq, FaqEditor, FaqList, useFaqEditor } from "../components/Faq";
 import { ListingCard } from "../components/ListingCard";
 import { Alert, Avatar, Button, Empty, ErrorAlert, ErrorState, Field, Ksc, LoadingBlock, Stars, useSubmit } from "../components/ui";
 import { formatDate } from "../lib/format";
@@ -106,6 +107,12 @@ export function ListingDetailPage() {
             <h2 style={{ fontSize: "1.1rem" }}>About this service</h2>
             <p style={{ whiteSpace: "pre-wrap", marginBottom: 0 }}>{l.description}</p>
           </div>
+          {l.faqs && l.faqs.length > 0 && (
+            <section className="card-flat" aria-labelledby="faq-h">
+              <h2 id="faq-h" style={{ fontSize: "1.1rem" }}>Questions &amp; answers</h2>
+              <FaqList items={l.faqs} />
+            </section>
+          )}
           <Link to={`/users/${l.providerId}`} className="card-flat card-link row" style={{ gap: 14 }}>
             <Avatar name={l.providerName} size={48} />
             <div>
@@ -114,6 +121,10 @@ export function ListingDetailPage() {
             </div>
             <span className="muted" style={{ marginLeft: "auto" }}>View profile →</span>
           </Link>
+          <section className="card-flat" aria-labelledby="booking-faq-h">
+            <h2 id="booking-faq-h" style={{ fontSize: "1.1rem" }}>Booking on Kaushal Dhan</h2>
+            <FaqList items={bookingFaq(l.providerName, l.deliveryDays)} />
+          </section>
         </article>
         <aside className="card sticky">
           <div className="row-between" style={{ marginBottom: 16 }}>
@@ -133,7 +144,7 @@ export function ListingDetailPage() {
   );
 }
 
-const EMPTY: ListingInput = { title: "", description: "", category: "", priceKsc: 20, deliveryDays: 3 };
+const EMPTY: ListingInput = { title: "", description: "", category: "", priceKsc: 20, deliveryDays: 3, faqs: [] };
 
 export function ListingFormPage() {
   const { id } = useParams();
@@ -145,7 +156,7 @@ export function ListingFormPage() {
   if (editing && existing.error) return <ErrorState error={existing.error} />;
   const l = existing.data?.listing;
   const initial: ListingInput = l
-    ? { title: l.title, description: l.description, category: l.categorySlug, priceKsc: l.priceKsc, deliveryDays: l.deliveryDays }
+    ? { title: l.title, description: l.description, category: l.categorySlug, priceKsc: l.priceKsc, deliveryDays: l.deliveryDays, faqs: l.faqs ?? [] }
     : EMPTY;
   return <ListingForm key={l?.id ?? "new"} listing={l ?? null} initial={initial} categories={cats.data?.categories ?? []} onStatusChanged={existing.reload} />;
 }
@@ -156,13 +167,17 @@ function ListingForm({ listing, initial, categories, onStatusChanged }: { listin
   const [form, setForm] = useState(initial);
   const save = useSubmit((body: ListingInput) => (listing ? listings.update(listing.id, body) : listings.create(body)));
   const setStatus = useSubmit((status: "ACTIVE" | "PAUSED" | "ARCHIVED") => listings.update(listing!.id, { status }));
+  const faqEditor = useFaqEditor(initial.faqs ?? []);
+  const [submittedFaqKeys, setSubmittedFaqKeys] = useState<string[]>([]);
   const fe = save.fieldErrors;
 
   if (listing && me && listing.providerId !== me.id) return <Empty title="You can only edit your own listings" />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    const r = await save.run({ ...form, title: form.title.trim(), description: form.description.trim() });
+    const { faqs, keys } = faqEditor.submittable();
+    setSubmittedFaqKeys(keys);
+    const r = await save.run({ ...form, title: form.title.trim(), description: form.description.trim(), faqs });
     if (r.ok) navigate(`/listings/${r.value.listing.id}`);
   }
 
@@ -202,6 +217,8 @@ function ListingForm({ listing, initial, categories, onStatusChanged }: { listin
             {(p) => <div className="input-group"><input {...p} className="input" inputMode="numeric" value={form.deliveryDays || ""} onChange={num("deliveryDays")} /><span className="addon">days</span></div>}
           </Field>
         </div>
+        <FaqEditor editor={faqEditor} errors={fe} submittedKeys={submittedFaqKeys} />
+        {Object.keys(fe).length > 0 && <Alert>Some fields need attention — see the messages above.</Alert>}
         <div className="row">
           <Button type="submit" loading={save.pending}>{listing ? "Save changes" : "Publish listing"}</Button>
           <Button type="button" tone="ghost" onClick={() => navigate(-1)}>Cancel</Button>

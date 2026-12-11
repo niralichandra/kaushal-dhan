@@ -78,7 +78,7 @@ export function requestTask(db: Db, clientId: string, input: { listingId: string
         db,
         `INSERT INTO tasks (id, listing_id, client_id, provider_id, title, scope, requirements, price_ksc, status, idempotency_key, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'REQUESTED', ?, ?, ?)`,
-        [taskId, listing.id, clientId, listing.providerId, listing.title, listing.description, input.requirements, listing.priceKsc,
+        [taskId, listing.id, clientId, listing.providerId, listing.title, agreedScope(listing), input.requirements, listing.priceKsc,
           input.idempotencyKey ?? null, ts, ts],
       );
       reserve(db, { taskId, clientId, providerId: listing.providerId, amount: listing.priceKsc });
@@ -94,6 +94,16 @@ export function requestTask(db: Db, clientId: string, input: { listingId: string
     throw err;
   }
   return { taskId, created: true };
+}
+
+/**
+ * The scope the client agrees to: the description plus the provider's FAQ answers, copied at request time so
+ * later listing edits can't change what was promised (it is what an admin reads when resolving a dispute).
+ */
+export function agreedScope(listing: { description: string; faqs: { question: string; answer: string }[] }): string {
+  if (listing.faqs.length === 0) return listing.description;
+  const faq = listing.faqs.map((f) => `Q: ${f.question}\nA: ${f.answer}`).join("\n\n");
+  return `${listing.description}\n\n— Provider FAQ —\n${faq}`;
 }
 
 /** Applies one lifecycle action for a party to the task. */

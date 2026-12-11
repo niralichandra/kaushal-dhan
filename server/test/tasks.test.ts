@@ -106,6 +106,15 @@ describe("task lifecycle with escrow", () => {
     expect((await client.post("/api/tasks", { listingId })).status).toBe(404);
   });
 
+  it("freezes the provider's FAQ answers into the agreed scope at request time", async () => {
+    await provider.patch(`/api/listings/${listingId}`, { faqs: [{ question: "Do you include source files?", answer: "Yes, SVG and AI files." }] });
+    const taskId = await request();
+    await provider.patch(`/api/listings/${listingId}`, { faqs: [{ question: "Do you include source files?", answer: "No." }] });
+    const scope = (await client.get(`/api/tasks/${taskId}`)).body.task.scope as string;
+    expect(scope).toContain("— Provider FAQ —\nQ: Do you include source files?\nA: Yes, SVG and AI files.");
+    expect(scope).not.toContain("A: No.");
+  });
+
   it("copies the price at request time; later price edits do not change the task", async () => {
     const taskId = await request();
     await provider.patch(`/api/listings/${listingId}`, { priceKsc: 5 });

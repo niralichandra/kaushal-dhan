@@ -47,6 +47,11 @@ export interface Category {
 
 export type ListingStatus = "ACTIVE" | "PAUSED" | "ARCHIVED";
 
+export interface Faq {
+  question: string;
+  answer: string;
+}
+
 export interface Listing {
   id: string;
   providerId: string;
@@ -62,6 +67,8 @@ export interface Listing {
   updatedAt: string;
   ratingAverage: number | null;
   ratingCount: number;
+  /** Only on the listing detail (GET /listings/:id), not in search results. */
+  faqs?: Faq[];
 }
 
 export type ListingSort = "newest" | "price_asc" | "price_desc" | "rating";
@@ -84,6 +91,7 @@ export interface ListingInput {
   category: string;
   priceKsc: number;
   deliveryDays: number;
+  faqs?: Faq[];
 }
 
 export interface CreditBreakdown {

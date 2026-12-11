@@ -14,6 +14,13 @@ const SORT_LABELS: Record<ListingSort, string> = {
   price_desc: "Price: high to low",
 };
 
+interface ActiveFilter {
+  id: string;
+  label: string;
+  /** URL params to remove when this chip is dismissed. */
+  clear: Record<string, undefined>;
+}
+
 const toInt = (v: string | null) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
 
 /** Search state lives in the URL so results are linkable and the back button works. */
@@ -36,7 +43,11 @@ export function BrowsePage() {
   const [text, setText] = useState(query.q ?? "");
   const [minPrice, setMinPrice] = useState(params.get("minPrice") ?? "");
   const [maxPrice, setMaxPrice] = useState(params.get("maxPrice") ?? "");
-  useEffect(() => { setText(params.get("q") ?? ""); }, [params]);
+  useEffect(() => {
+    setText(params.get("q") ?? "");
+    setMinPrice(params.get("minPrice") ?? "");
+    setMaxPrice(params.get("maxPrice") ?? "");
+  }, [params]);
 
   function update(changes: Record<string, string | number | undefined>) {
     const next = new URLSearchParams(params);
@@ -54,7 +65,24 @@ export function BrowsePage() {
   }
 
   const activeCategory = cats.data?.categories.find((c) => c.slug === query.category);
-  const hasFilters = Boolean(query.q || query.category || query.skill || query.minPrice !== undefined || query.maxPrice !== undefined);
+
+  // Every active filter as a removable chip. Sort is a view preference, not a filter, so it isn't listed
+  // and survives "Reset all".
+  const activeFilters: ActiveFilter[] = [];
+  if (query.q) activeFilters.push({ id: "q", label: `Search: “${query.q}”`, clear: { q: undefined } });
+  if (query.category) activeFilters.push({ id: "category", label: activeCategory?.name ?? query.category, clear: { category: undefined } });
+  if (query.skill) activeFilters.push({ id: "skill", label: `Skill: ${query.skill}`, clear: { skill: undefined } });
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    const { minPrice: lo, maxPrice: hi } = query;
+    const label = lo !== undefined && hi !== undefined ? `${lo}–${hi} KSC` : lo !== undefined ? `${lo}+ KSC` : `Up to ${hi} KSC`;
+    activeFilters.push({ id: "price", label: `Price: ${label}`, clear: { minPrice: undefined, maxPrice: undefined } });
+  }
+  const hasFilters = activeFilters.length > 0;
+
+  function resetFilters() {
+    update({ q: undefined, category: undefined, skill: undefined, minPrice: undefined, maxPrice: undefined });
+    document.getElementById("browse-q")?.focus(); // the removed chips took focus with them
+  }
 
   return (
     <>
@@ -69,6 +97,24 @@ export function BrowsePage() {
           <Button type="submit">Search</Button>
         </form>
       </div>
+
+      {hasFilters && (
+        <div className="active-filters" role="region" aria-label="Active filters">
+          <span className="small muted">Filtered by</span>
+          <ul className="chips">
+            {activeFilters.map((f) => (
+              <li key={f.id}>
+                <button type="button" className="chip chip-removable" aria-label={`Remove filter ${f.label}`} onClick={() => update(f.clear)}>
+                  {f.label}<span aria-hidden className="x">×</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Button tone="ghost" size="sm" className="reset-filters" onClick={resetFilters}>
+            Reset all{activeFilters.length > 1 ? ` (${activeFilters.length})` : ""}
+          </Button>
+        </div>
+      )}
 
       <div className="sidebar-layout">
         <aside className="stack filters" aria-label="Filters">
@@ -96,12 +142,10 @@ export function BrowsePage() {
               {Object.entries(SORT_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
-          {hasFilters && (
-            <Button tone="ghost" size="sm" onClick={() => { setMinPrice(""); setMaxPrice(""); setParams(new URLSearchParams()); }}>Clear all filters</Button>
-          )}
         </aside>
 
-        <section aria-live="polite" aria-busy={results.loading}>
+        <section aria-busy={results.loading}>
+          <p className="visually-hidden" aria-live="polite">{results.data && !results.loading ? `${pluralize(results.data.total, "service")} found` : ""}</p>
           {results.error ? (
             <ErrorState error={results.error} onRetry={results.reload} />
           ) : results.loading && !results.data ? (
@@ -114,8 +158,8 @@ export function BrowsePage() {
               <Pagination page={results.data.page} totalPages={results.data.totalPages} onPage={(p) => update({ page: p })} />
             </>
           ) : (
-            <Empty title="Nothing matches yet">
-              {hasFilters ? "Try a broader search or clear some filters." : "No one has offered a service yet."}
+            <Empty title="Nothing matches yet" action={hasFilters ? <Button onClick={resetFilters}>Reset filters</Button> : undefined}>
+              {hasFilters ? "Try a broader search, or remove a filter above." : "No one has offered a service yet."}
             </Empty>
           )}
         </section>

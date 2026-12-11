@@ -223,4 +223,8 @@ export const migrations: string[] = [
   ALTER TABLE blockchain_transactions ADD COLUMN next_attempt_at TEXT;
   CREATE INDEX blockchain_tx_pending ON blockchain_transactions(id) WHERE status <> 'CONFIRMED';
   `,
+
+  /* 3 — provider-written FAQs per listing: JSON array of { question, answer }, validated by the API */ `
+  ALTER TABLE listings ADD COLUMN faqs TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
