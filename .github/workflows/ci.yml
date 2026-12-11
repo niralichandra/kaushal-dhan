@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The checks only read the code.
+permissions:
+  contents: read
+
+# A new push to the same pull request replaces the run in progress; every commit on main is checked.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.13", "24"] # the minimum in package.json "engines", and the version used for development
+    env:
+      HARDHAT_DISABLE_TELEMETRY_PROMPT: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Builds first: the server's end-to-end tests use the compiled contracts.
+      - run: npm run build
+      - run: npm run test:contracts
+      - run: npm run test:server
+      - run: npm run test:web
