@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import type { AppContext } from "../../context.js";
 import { all, get, run, tx, type Params } from "../../db/index.js";
-import { badRequest, notFound } from "../../lib/errors.js";
+import { badRequest, forbidden, notFound } from "../../lib/errors.js";
 import * as v from "../../lib/validate.js";
 import { authOf, destroyAllSessions, requireAdmin } from "../../middleware/auth.js";
 import { issueAdminGrant, ledgerSum, totalIssued } from "../ledger/service.js";
@@ -83,6 +83,7 @@ export function adminRouter(ctx: AppContext): Router {
   r.post("/grants", (req, res) => {
     const adminId = authOf(req).userId;
     const body = z.object({ userId: v.uuid, amount: z.number().int().positive(), reason: v.text(500).min(5) }).strict().parse(req.body);
+    if (body.userId === adminId) throw forbidden("You cannot grant credits to yourself");
     const user = get<{ status: string }>(db, "SELECT status FROM users WHERE id = ?", [body.userId]);
     if (!user) throw notFound("User");
     const result = tx(db, () => {

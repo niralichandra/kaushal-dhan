@@ -39,7 +39,7 @@ Invariant (tested): the sum of all account balances is always 0.
 | Type | From → To | Trigger |
 |---|---|---|
 | `ISSUANCE_STARTER` | ISSUANCE → USER | Once per user, on email verification |
-| `ISSUANCE_ADMIN` | ISSUANCE → USER | Admin grant, with mandatory reason, per-grant cap, audited |
+| `ISSUANCE_ADMIN` | ISSUANCE → USER | Admin grant, with mandatory reason, per-grant cap, audited; never to oneself |
 | `ESCROW_RESERVE` | USER(client) → ESCROW | Client requests a service |
 | `ESCROW_RELEASE` | ESCROW → USER(provider) | Client accepts delivery, or admin resolves dispute for provider |
 | `ESCROW_REFUND` | ESCROW → USER(client) | Rejection, cancellation, or admin resolves dispute for client |
@@ -85,7 +85,7 @@ REQUESTED ──provider accept──▶ ACCEPTED ──provider start──▶ 
   `UPDATE … WHERE status = <expected>` (optimistic concurrency). Every transition writes a `task_events` row.
 - Providers cannot complete their own tasks; clients cannot request their own listings.
 - Disputes are **admin-mediated**: an admin reads both sides and chooses release or refund (full amount).
-  No contract attempts to judge subjective work quality.
+  No contract attempts to judge subjective work quality. An admin who is a party to the task cannot resolve it.
 - Milestones: out of scope for v1 (single deliverable per task); documented.
 
 ## 4. Blockchain design

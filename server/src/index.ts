@@ -4,6 +4,7 @@ import { EthersGateway, resolveAddresses } from "./chain/gateway.js";
 import { ChainWorker } from "./chain/worker.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db/index.js";
+import { purgeExpired } from "./db/maintenance.js";
 import { ConsoleMailer } from "./lib/mailer.js";
 
 const config = loadConfig();
@@ -20,19 +21,40 @@ if (config.chain.enabled) {
     log: (level, msg) => console[level](`[chain] ${msg}`),
   });
   console.log(`[chain] anchoring to ${config.chain.rpcUrl} as operator ${gateway.operatorAddress}`);
-  worker.start();
 }
 
-const server = app.listen(config.port, () => {
+function housekeeping() {
+  try {
+    purgeExpired(db);
+  } catch (err) {
+    console.error("housekeeping failed (will retry in an hour):", err);
+  }
+}
+
+const server = app.listen(config.port, (err?: Error) => {
+  // Express 5 reports bind errors (e.g. EADDRINUSE) through this same callback.
+  if (err) {
+    console.error(`Could not listen on port ${config.port}: ${err.message}`);
+    db.close();
+    process.exit(1);
+  }
+  // Only once the port is ours: a second instance started by mistake must not run a second worker.
+  worker?.start();
+  housekeeping();
+  setInterval(housekeeping, 3_600_000).unref();
   console.log(`Kaushal Dhan API listening on http://localhost:${config.port} (${config.env})`);
   if (!config.chain.enabled) console.log("[chain] anchoring disabled (CHAIN_ENABLED=false); ledger operations stay QUEUED");
 });
 
+let shuttingDown = false;
 function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
   console.log(`${signal} received, shutting down`);
   setTimeout(() => process.exit(1), 10_000).unref();
+  const workerStopped = worker?.stop(); // lets an in-flight step finish recording its tx hash
   server.close(async () => {
-    await worker?.stop(); // lets an in-flight step finish recording its tx hash
+    await workerStopped;
     db.close();
     process.exit(0);
   });

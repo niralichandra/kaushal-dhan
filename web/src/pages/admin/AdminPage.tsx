@@ -191,7 +191,7 @@ function Users() {
                     <td className="small nums">{formatDate(u.createdAt)}</td>
                     <td>
                       <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-                        <Button size="sm" tone="secondary" onClick={() => setGranting(u)}>Grant</Button>
+                        {u.id !== me?.id && <Button size="sm" tone="secondary" onClick={() => setGranting(u)}>Grant</Button>}
                         {u.id !== me?.id && (
                           <Button size="sm" tone={u.status === "ACTIVE" ? "danger" : "secondary"} disabled={update.pending}
                             onClick={async () => {

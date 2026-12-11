@@ -137,6 +137,10 @@ export function applyAction(db: Db, userId: string, taskId: string, action: Task
 export function resolveDispute(db: Db, adminId: string, taskId: string, outcome: "RELEASE" | "REFUND", note: string): void {
   tx(db, () => {
     const task = loadTask(db, taskId);
+    // Admins can also trade on the platform; nobody may decide where the credits of their own task go.
+    if (task.client_id === adminId || task.provider_id === adminId) {
+      throw forbidden("You are a party to this task; another admin must resolve the dispute");
+    }
     const to: TaskStatus = outcome === "RELEASE" ? "COMPLETED" : "CANCELLED";
     const changed = run(db, "UPDATE tasks SET status = ?, updated_at = ? WHERE id = ? AND status = 'DISPUTED'", [to, now(), taskId]);
     if (changed.changes !== 1) throw conflict("This task is not in dispute", "NOT_DISPUTED");

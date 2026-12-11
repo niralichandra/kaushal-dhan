@@ -227,4 +227,11 @@ export const migrations: string[] = [
   /* 3 — provider-written FAQs per listing: JSON array of { question, answer }, validated by the API */ `
   ALTER TABLE listings ADD COLUMN faqs TEXT NOT NULL DEFAULT '[]';
   `,
+
+  /* 4 — indexes for balance polling, email tokens and the default listing order (these were full scans) */ `
+  CREATE INDEX escrows_client ON escrows(client_id, status);
+  CREATE INDEX escrows_provider ON escrows(provider_id, status);
+  CREATE INDEX email_tokens_user ON email_tokens(user_id, purpose);
+  CREATE INDEX listings_status_created ON listings(status, created_at);
+  `,
 ];

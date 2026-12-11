@@ -75,7 +75,9 @@ export function listingsRouter(ctx: AppContext): Router {
       categories: all(
         db,
         `SELECT c.slug, c.name, COUNT(l.id) AS listingCount FROM categories c
-           LEFT JOIN listings l ON l.category_id = c.id AND l.status = 'ACTIVE' GROUP BY c.id ORDER BY c.name`,
+           LEFT JOIN listings l ON l.category_id = c.id AND l.status = 'ACTIVE'
+                AND l.provider_id IN (SELECT id FROM users WHERE status = 'ACTIVE')
+          GROUP BY c.id ORDER BY c.name`,
       ),
     });
   });
@@ -128,7 +130,9 @@ export function listingsRouter(ctx: AppContext): Router {
   r.get("/listings/:id", (req, res) => {
     const listing = v.uuid.safeParse(req.params.id).success ? getListing(db, req.params.id) : undefined;
     const isOwnerOrAdmin = listing && (req.auth?.userId === listing.providerId || req.auth?.role === "ADMIN");
-    if (!listing || (listing.status !== "ACTIVE" && !isOwnerOrAdmin)) throw notFound("Listing");
+    // Same visibility as search: active listings of active (not suspended) providers.
+    const isPublic = listing?.status === "ACTIVE" && !!get(db, "SELECT 1 FROM users WHERE id = ? AND status = 'ACTIVE'", [listing.providerId]);
+    if (!listing || (!isPublic && !isOwnerOrAdmin)) throw notFound("Listing");
     res.json({ listing });
   });
 

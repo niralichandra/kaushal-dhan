@@ -6,6 +6,10 @@ const bool = z
 
 const positiveInt = z.coerce.number().int().positive();
 
+// Values published in .env.example: fine locally, never acceptable in production.
+const EXAMPLE_OPERATOR_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; // Hardhat account #0
+const EXAMPLE_ADMIN_PASSWORD = "change-me-please-123";
+
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
@@ -13,7 +17,7 @@ const schema = z.object({
   // Vite dev server (5173) and `vite preview` of the production build (4173).
   WEB_ORIGIN: z.string().default("http://localhost:5173,http://localhost:4173"),
   APP_URL: z.string().url().default("http://localhost:5173"),
-  COOKIE_SECURE: bool.default(false),
+  COOKIE_SECURE: bool.optional(), // defaults to true in production
   SESSION_TTL_HOURS: positiveInt.default(168),
   STARTER_GRANT_KSC: positiveInt.default(100),
   ADMIN_GRANT_MAX_KSC: positiveInt.default(1000),
@@ -33,6 +37,14 @@ const schema = z.object({
   CHAIN_POLL_MS: positiveInt.default(3000),
   CHAIN_CONFIRMATIONS: positiveInt.default(1),
   CHAIN_TX_TIMEOUT_MS: positiveInt.default(120_000),
+}).superRefine((c, ctx) => {
+  if (c.NODE_ENV !== "production") return;
+  if (c.CHAIN_ENABLED && c.CHAIN_OPERATOR_KEY?.toLowerCase() === EXAMPLE_OPERATOR_KEY) {
+    ctx.addIssue({ code: "custom", path: ["CHAIN_OPERATOR_KEY"], message: "is the publicly known Hardhat test key; use a private key in production" });
+  }
+  if (c.ADMIN_PASSWORD === EXAMPLE_ADMIN_PASSWORD) {
+    ctx.addIssue({ code: "custom", path: ["ADMIN_PASSWORD"], message: "is the example password from .env.example; choose another in production" });
+  }
 });
 
 export interface ChainConfig {
@@ -79,7 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePath: c.DATABASE_PATH,
     webOrigins: c.WEB_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean),
     appUrl: c.APP_URL.replace(/\/$/, ""),
-    cookieSecure: c.COOKIE_SECURE,
+    cookieSecure: c.COOKIE_SECURE ?? c.NODE_ENV === "production",
     sessionTtlMs: c.SESSION_TTL_HOURS * 3_600_000,
     starterGrant: c.STARTER_GRANT_KSC,
     adminGrantMax: c.ADMIN_GRANT_MAX_KSC,

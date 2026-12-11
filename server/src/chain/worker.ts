@@ -9,8 +9,9 @@ import { describeChainError, type ChainAction, type ChainGateway, type Payload, 
  *  - Strict order. Only the oldest unconfirmed row is ever worked on, because later rows depend on earlier
  *    ones (an escrow must exist before it is released; credits must be issued before they are reserved).
  *    A failing row blocks the queue until it succeeds — out-of-order mirroring would be worse.
- *  - Crash safe. The tx hash is stored as SUBMITTED before waiting for the receipt. On restart a SUBMITTED
- *    row is reconciled from its receipt; if the tx was dropped, the row is re-evaluated.
+ *  - Crash safe. The tx hash is stored as SUBMITTED before waiting for the receipt. Any row that has a hash
+ *    (after a restart, or after losing the RPC connection) is reconciled from its receipt before anything is
+ *    sent again; if the tx was dropped, the row is re-evaluated.
  *  - Exactly once. Before every submission the worker asks the chain whether the effect already happened
  *    (reference used / escrow status). Already-applied rows are confirmed without sending anything, and the
  *    contracts reject reused references as a second line of defence.
@@ -112,8 +113,9 @@ export class ChainWorker {
     let submittedThisStep = false;
 
     try {
-      // 1. Reconcile a transaction sent earlier (possibly before a crash or restart).
-      if (row.status === "SUBMITTED" && row.tx_hash) {
+      // 1. Reconcile a transaction sent earlier (before a crash, restart or RPC outage). This includes FAILED
+      //    rows: if only the connection failed, the transaction may still be pending and must not be sent twice.
+      if (row.tx_hash) {
         const receipt = await this.gw.getReceipt(row.tx_hash);
         if (receipt?.ok) return this.confirm(row, receipt);
         if (!receipt && (await this.gw.isKnown(row.tx_hash))) {
@@ -144,11 +146,11 @@ export class ChainWorker {
     }
   }
 
-  /** Processes rows until the queue is empty or blocked. Returns how many were confirmed. */
-  async drain(maxSteps = 1000): Promise<{ confirmed: number; last: StepResult }> {
+  /** Processes rows until the queue is empty or blocked (or `cancelled`). Returns how many were confirmed. */
+  async drain(maxSteps = 1000, cancelled: () => boolean = () => false): Promise<{ confirmed: number; last: StepResult }> {
     let confirmed = 0;
     let last: StepResult = "IDLE";
-    for (let i = 0; i < maxSteps; i++) {
+    for (let i = 0; i < maxSteps && !cancelled(); i++) {
       last = await this.step();
       if (last !== "CONFIRMED") break;
       confirmed++;
@@ -183,7 +185,7 @@ export class ChainWorker {
           else this.log("info", "chain preflight passed; anchoring worker running");
           this.lastLoopError = undefined;
         }
-        const { last } = await this.drain();
+        const { last } = await this.drain(undefined, () => this.stopped);
         // After a failure, re-validate the deployment before the next attempt: if the node was restarted and the
         // contracts are gone, preflight reports that clearly instead of an opaque decode error per entry.
         if (last === "FAILED") this.ready = false;
@@ -194,6 +196,7 @@ export class ChainWorker {
         if (message !== this.lastLoopError) this.log("error", `anchoring worker: ${message} (will keep retrying)`);
         this.lastLoopError = message;
       }
+      if (this.stopped) break;
       await new Promise<void>((resolve) => {
         const t = setTimeout(resolve, this.opts.pollMs);
         this.wake = () => { clearTimeout(t); resolve(); };

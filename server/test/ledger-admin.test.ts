@@ -82,6 +82,13 @@ describe("admin API", () => {
     expect(stats.body.credits).toMatchObject({ totalIssued: 150, ledgerBalanced: true });
   });
 
+  it("does not let admins grant credits to themselves", async () => {
+    const admin = await adminClient(t);
+    const res = await admin.post("/api/admin/grants", { userId: admin.userId, amount: 50, reason: "Treating myself" });
+    expect(res.status).toBe(403);
+    expect((await admin.get("/api/credits/balance")).body.balance.available).toBe(0);
+  });
+
   it("suspends users, ending their sessions and blocking login", async () => {
     const admin = await adminClient(t);
     const u = await verifiedUser(t, "suspendme");

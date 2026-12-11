@@ -28,9 +28,10 @@ export function originCheck(ctx: AppContext): RequestHandler {
  */
 export const csrfCheck: RequestHandler = (req, _res, next) => {
   if (SAFE_METHODS.has(req.method) || !req.auth) return next();
-  const sent = req.get(CSRF_HEADER) ?? "";
-  const expected = req.auth.csrfToken;
-  const ok = sent.length === expected.length && timingSafeEqual(Buffer.from(sent), Buffer.from(expected));
+  // Compare byte lengths: timingSafeEqual throws on a mismatch, and non-ASCII characters take several bytes.
+  const sent = Buffer.from(req.get(CSRF_HEADER) ?? "");
+  const expected = Buffer.from(req.auth.csrfToken);
+  const ok = sent.length === expected.length && timingSafeEqual(sent, expected);
   next(ok ? undefined : new AppError(403, "CSRF_FAILED", "Missing or invalid CSRF token"));
 };
 

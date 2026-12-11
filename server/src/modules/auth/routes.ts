@@ -86,6 +86,15 @@ async function sendVerification(ctx: AppContext, to: string, token: string) {
   });
 }
 
+/** Sends mail whose failure must not fail the request; the error goes to the server log instead. */
+async function sendBestEffort(ctx: AppContext, send: () => Promise<void>): Promise<void> {
+  try {
+    await send();
+  } catch (err) {
+    ctx.log(err);
+  }
+}
+
 function walletMessage(purpose: "LINK" | "LOGIN", address: string, nonce: string, issuedAt: Date, expiresAt: Date, appUrl: string) {
   const action = purpose === "LINK" ? "link this wallet to your Kaushal Dhan account" : "sign in to Kaushal Dhan with this wallet";
   return [
@@ -129,7 +138,8 @@ export function authRouter(ctx: AppContext): Router {
     const body = z.object({ email: v.email, password: v.password, displayName: v.text(60).min(2) }).parse(req.body);
     const userId = await createUser(db, body);
     const token = createEmailToken(db, userId, "VERIFY", VERIFY_TTL_MS);
-    await sendVerification(ctx, body.email, token);
+    // The account already exists at this point: failing here would leave the user with a 500 and then EMAIL_TAKEN.
+    await sendBestEffort(ctx, () => sendVerification(ctx, body.email, token));
     const { csrfToken } = createSession(ctx, res, userId);
     res.status(201).json({ user: getMe(db, userId), csrfToken });
   });
@@ -154,7 +164,12 @@ export function authRouter(ctx: AppContext): Router {
     const me = getMe(db, authOf(req).userId);
     if (me.emailVerified) throw conflict("Email is already verified", "ALREADY_VERIFIED");
     const token = createEmailToken(db, me.id, "VERIFY", VERIFY_TTL_MS);
-    await sendVerification(ctx, me.email, token);
+    try {
+      await sendVerification(ctx, me.email, token);
+    } catch (err) {
+      ctx.log(err);
+      throw new AppError(503, "MAIL_UNAVAILABLE", "We couldn't send the email right now. Please try again in a few minutes");
+    }
     res.status(204).end();
   });
 
@@ -186,11 +201,12 @@ export function authRouter(ctx: AppContext): Router {
     const user = get<{ id: string }>(db, "SELECT id FROM users WHERE email = ? AND status = 'ACTIVE'", [email]);
     if (user) {
       const token = createEmailToken(db, user.id, "RESET", RESET_TTL_MS);
-      await ctx.mailer.send({
+      // Not awaited: a slow or failing mail server would otherwise reveal that the account exists.
+      void sendBestEffort(ctx, () => ctx.mailer.send({
         to: email,
         subject: "Reset your Kaushal Dhan password",
         text: `Someone asked to reset your password. If it was you, open:\n${ctx.config.appUrl}/reset-password?token=${token}\n\nThis link expires in 1 hour. If it wasn't you, ignore this email.`,
-      });
+      }));
     }
     res.status(204).end(); // identical response either way
   });
