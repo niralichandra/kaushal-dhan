@@ -114,7 +114,8 @@ No global installs, Docker images or database servers are required.
 
 ## 10. Commands required to run locally
 
-Final, verified commands are in `README.md` and `TESTING.md`. In outline:
+Current, verified commands are in `README.md` (only the contract commands work today, because `server/` and
+`web/` are not yet implemented). Target outline once all modules exist:
 
 ```bash
 npm install

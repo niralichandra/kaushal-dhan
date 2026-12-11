@@ -15,6 +15,7 @@
     "db:seed:demo": "npm run seed:demo -w server",
     "chain": "npm run node -w contracts",
     "chain:deploy": "npm run deploy:local -w contracts",
+    "chain:resync": "npm run chain:resync -w server --",
     "test": "npm run test:contracts && npm run test:server && npm run test:web",
     "test:contracts": "npm test -w contracts",
     "test:server": "npm test -w server",
