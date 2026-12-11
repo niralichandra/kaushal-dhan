@@ -1,0 +1,102 @@
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false", "1", "0"])
+  .transform((v) => v === "true" || v === "1");
+
+const positiveInt = z.coerce.number().int().positive();
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  DATABASE_PATH: z.string().min(1).default("./data/kaushal.db"),
+  // Vite dev server (5173) and `vite preview` of the production build (4173).
+  WEB_ORIGIN: z.string().default("http://localhost:5173,http://localhost:4173"),
+  APP_URL: z.string().url().default("http://localhost:5173"),
+  COOKIE_SECURE: bool.default("false"),
+  SESSION_TTL_HOURS: positiveInt.default(168),
+  STARTER_GRANT_KSC: positiveInt.default(100),
+  ADMIN_GRANT_MAX_KSC: positiveInt.default(1000),
+  ISSUANCE_CAP_KSC: positiveInt.default(1_000_000),
+  ADMIN_EMAIL: z.string().email().optional(),
+  ADMIN_PASSWORD: z.string().min(12).optional(),
+  RATE_LIMIT_ENABLED: bool.optional(),
+
+  // Blockchain anchoring worker (IMPLEMENTATION_PLAN.md §4).
+  CHAIN_ENABLED: bool.default("false"),
+  CHAIN_RPC_URL: z.string().url().default("http://127.0.0.1:8545"),
+  // Never logged or echoed back; the regex message deliberately does not include the value.
+  CHAIN_OPERATOR_KEY: z.string().regex(/^0x[0-9a-fA-F]{64}$/, "must be a 0x-prefixed 32-byte hex private key").optional(),
+  CHAIN_DEPLOYMENT_FILE: z.string().default("../contracts/deployments/localhost.json"),
+  CHAIN_LEDGER_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
+  CHAIN_ESCROW_ADDRESS: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
+  CHAIN_POLL_MS: positiveInt.default(3000),
+  CHAIN_CONFIRMATIONS: positiveInt.default(1),
+  CHAIN_TX_TIMEOUT_MS: positiveInt.default(120_000),
+});
+
+export interface ChainConfig {
+  enabled: boolean;
+  rpcUrl: string;
+  operatorKey?: string;
+  deploymentFile: string;
+  ledgerAddress?: string;
+  escrowAddress?: string;
+  pollMs: number;
+  confirmations: number;
+  txTimeoutMs: number;
+}
+
+export interface Config {
+  env: "development" | "test" | "production";
+  port: number;
+  databasePath: string;
+  webOrigins: string[];
+  appUrl: string;
+  cookieSecure: boolean;
+  sessionTtlMs: number;
+  starterGrant: number;
+  adminGrantMax: number;
+  issuanceCap: number;
+  adminEmail?: string;
+  adminPassword?: string;
+  rateLimitEnabled: boolean;
+  chain: ChainConfig;
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  // Treat empty strings as "unset" so `FOO=` in a .env file falls back to the default.
+  const cleaned = Object.fromEntries(Object.entries(env).filter(([, v]) => v !== undefined && v !== ""));
+  const parsed = schema.safeParse(cleaned);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
+    throw new Error(`Invalid server configuration:\n${issues}`);
+  }
+  const c = parsed.data;
+  return {
+    env: c.NODE_ENV,
+    port: c.PORT,
+    databasePath: c.DATABASE_PATH,
+    webOrigins: c.WEB_ORIGIN.split(",").map((o) => o.trim()).filter(Boolean),
+    appUrl: c.APP_URL.replace(/\/$/, ""),
+    cookieSecure: c.COOKIE_SECURE,
+    sessionTtlMs: c.SESSION_TTL_HOURS * 3_600_000,
+    starterGrant: c.STARTER_GRANT_KSC,
+    adminGrantMax: c.ADMIN_GRANT_MAX_KSC,
+    issuanceCap: c.ISSUANCE_CAP_KSC,
+    adminEmail: c.ADMIN_EMAIL,
+    adminPassword: c.ADMIN_PASSWORD,
+    rateLimitEnabled: c.RATE_LIMIT_ENABLED ?? c.NODE_ENV !== "test",
+    chain: {
+      enabled: c.CHAIN_ENABLED,
+      rpcUrl: c.CHAIN_RPC_URL,
+      operatorKey: c.CHAIN_OPERATOR_KEY,
+      deploymentFile: c.CHAIN_DEPLOYMENT_FILE,
+      ledgerAddress: c.CHAIN_LEDGER_ADDRESS,
+      escrowAddress: c.CHAIN_ESCROW_ADDRESS,
+      pollMs: c.CHAIN_POLL_MS,
+      confirmations: c.CHAIN_CONFIRMATIONS,
+      txTimeoutMs: c.CHAIN_TX_TIMEOUT_MS,
+    },
+  };
+}

@@ -59,7 +59,10 @@ contract TaskEscrow is AccessControl, ReentrancyGuard {
         nonReentrant
     {
         if (_escrows[taskId].status != Status.None) revert EscrowExists(taskId);
-        if (client == bytes32(0) || provider == bytes32(0) || client == provider) revert InvalidParties();
+        if (
+            client == bytes32(0) || provider == bytes32(0) || client == provider || client == ESCROW_ACCOUNT
+                || provider == ESCROW_ACCOUNT
+        ) revert InvalidParties();
         if (amount == 0) revert ZeroAmount();
 
         // Effects before the external call to the ledger.

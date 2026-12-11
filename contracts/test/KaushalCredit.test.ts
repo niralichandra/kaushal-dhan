@@ -164,6 +164,27 @@ describe("TaskEscrow", () => {
       .to.be.revertedWithCustomError(escrow, "ZeroAmount");
   });
 
+  it("rejects the escrow pool account as a party (would make release impossible)", async () => {
+    const { escrow, operator } = await loadFixture(fundedFixture);
+    const POOL = await escrow.ESCROW_ACCOUNT();
+    await expect(escrow.connect(operator).createEscrow(TASK, ALICE, POOL, 100))
+      .to.be.revertedWithCustomError(escrow, "InvalidParties");
+    await expect(escrow.connect(operator).createEscrow(TASK, POOL, BOB, 100))
+      .to.be.revertedWithCustomError(escrow, "InvalidParties");
+  });
+
+  it("cannot move escrowed credits while the ledger is paused", async () => {
+    const { ledger, escrow, admin, operator } = await loadFixture(fundedFixture);
+    await escrow.connect(operator).createEscrow(TASK, ALICE, BOB, 100);
+    await ledger.connect(admin).pause();
+    await expect(escrow.connect(operator).release(TASK))
+      .to.be.revertedWithCustomError(ledger, "EnforcedPause");
+    expect((await escrow.getEscrow(TASK)).status).to.equal(1); // still Held
+    await ledger.connect(admin).unpause();
+    await escrow.connect(operator).release(TASK);
+    expect(await ledger.balanceOf(BOB)).to.equal(100);
+  });
+
   it("releases to the provider exactly once", async () => {
     const { ledger, escrow, operator } = await loadFixture(fundedFixture);
     await escrow.connect(operator).createEscrow(TASK, ALICE, BOB, 100);

@@ -15,8 +15,8 @@ async function main() {
   }
 
   const [deployer] = await ethers.getSigners();
-  const operator = process.env.OPERATOR_ADDRESS ?? deployer.address;
-  const cap = BigInt(process.env.ISSUANCE_CAP_KSC ?? "1000000");
+  const operator = parseOperator(process.env.OPERATOR_ADDRESS, deployer.address);
+  const cap = parseCap(process.env.ISSUANCE_CAP_KSC);
 
   const ledger = await ethers.deployContract("KaushalCreditLedger", [deployer.address, cap]);
   await ledger.waitForDeployment();
@@ -49,6 +49,22 @@ async function main() {
   console.log("Deployed:", deployment.contracts);
   console.log("Operator:", operator);
   console.log("Wrote", file);
+}
+
+function parseOperator(raw: string | undefined, fallback: string): string {
+  if (!raw?.trim()) return fallback;
+  if (!ethers.isAddress(raw.trim())) {
+    throw new Error(`OPERATOR_ADDRESS "${raw}" is not a valid EVM address.`);
+  }
+  return ethers.getAddress(raw.trim()); // normalise to checksum form
+}
+
+function parseCap(raw: string | undefined): bigint {
+  const value = raw?.trim() || "1000000";
+  if (!/^\d+$/.test(value) || BigInt(value) === 0n) {
+    throw new Error(`ISSUANCE_CAP_KSC "${value}" must be a positive whole number.`);
+  }
+  return BigInt(value);
 }
 
 main().catch((err) => {

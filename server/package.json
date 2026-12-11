@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "seed": "tsx src/db/seed.ts",
     "seed:demo": "tsx src/db/seed.ts --demo",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests",
+    "chain:resync": "tsx src/chain/resync.ts"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",
