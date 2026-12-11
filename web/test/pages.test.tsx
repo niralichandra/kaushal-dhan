@@ -115,6 +115,25 @@ describe("task detail", () => {
     expect(await screen.findByRole("heading", { name: "Leave a review" })).toBeInTheDocument();
   });
 
+  it("tells the client when an unanswered delivery is paid out, and credits the platform when it was", async () => {
+    mockApi({ ...sessionRoutes(ME), "GET /tasks/t-1": { task: task({ status: "SUBMITTED", autoReleaseAt: "2026-12-18T10:00:00.000Z" }) } });
+    const { unmount } = renderAt("/tasks/t-1");
+    expect(await screen.findByText(/If you don't respond, payment is released automatically after/)).toBeInTheDocument();
+    unmount();
+
+    const event = { action: "auto_complete", fromStatus: "SUBMITTED" as const, toStatus: "COMPLETED" as const, note: null, createdAt: "2026-12-18T10:00:00.000Z", actorId: null, actorName: null };
+    mockApi({ ...sessionRoutes(ME), "GET /tasks/t-1": { task: task({ status: "COMPLETED", escrowStatus: "RELEASED", events: [event] }) } });
+    renderAt("/tasks/t-1");
+    expect((await screen.findByText(/released the payment automatically/)).textContent).toMatch(/^Kaushal Dhan /);
+  });
+
+  it("shows the actual release date in the reminder notification", async () => {
+    const reminder = { id: 1, type: "TASK_REVIEW_REMINDER", data: { taskId: "t-1", title: "Custom logo design", releaseAt: "2026-12-20T10:00:00.000Z" }, readAt: null, createdAt: "2026-12-18T10:00:00.000Z" };
+    mockApi({ ...sessionRoutes(ME), "GET /notifications": { items: [reminder], page: 1, pageSize: 20, total: 1, totalPages: 1, unreadCount: 1 } });
+    renderAt("/notifications");
+    expect((await screen.findByText(/before payment is released automatically/)).textContent).toMatch(/automatically on .*20/);
+  });
+
   it("requires a note before the provider can deliver", async () => {
     const m = mockApi({
       ...sessionRoutes(PROVIDER_ME),

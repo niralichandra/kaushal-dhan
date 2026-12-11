@@ -41,7 +41,7 @@ Invariant (tested): the sum of all account balances is always 0.
 | `ISSUANCE_STARTER` | ISSUANCE → USER | Once per user, on email verification |
 | `ISSUANCE_ADMIN` | ISSUANCE → USER | Admin grant, with mandatory reason, per-grant cap, audited; never to oneself |
 | `ESCROW_RESERVE` | USER(client) → ESCROW | Client requests a service |
-| `ESCROW_RELEASE` | ESCROW → USER(provider) | Client accepts delivery, or admin resolves dispute for provider |
+| `ESCROW_RELEASE` | ESCROW → USER(provider) | Client accepts delivery or leaves it unanswered for 7 days, or admin resolves dispute for provider |
 | `ESCROW_REFUND` | ESCROW → USER(client) | Rejection, cancellation, or admin resolves dispute for client |
 
 ### Issuance policy (controlled supply)
@@ -84,6 +84,10 @@ REQUESTED ──provider accept──▶ ACCEPTED ──provider start──▶ 
 - Every transition is checked against (current status, actor role on this task) and applied with
   `UPDATE … WHERE status = <expected>` (optimistic concurrency). Every transition writes a `task_events` row.
 - Providers cannot complete their own tasks; clients cannot request their own listings.
+- A delivery the client leaves unanswered for 7 days is completed automatically and the provider is paid (hourly
+  job; a revision restarts the period; held while the provider is suspended). The client is reminded once per
+  delivery after 5 days, in the app and by email. Nothing is released without that reminder: if it is late (server
+  downtime), it is sent on the next run and the release moves to at least 2 days after it.
 - Disputes are **admin-mediated**: an admin reads both sides and chooses release or refund (full amount).
   No contract attempts to judge subjective work quality. An admin who is a party to the task cannot resolve it.
 - Milestones: out of scope for v1 (single deliverable per task); documented.

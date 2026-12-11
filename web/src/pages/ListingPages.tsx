@@ -68,7 +68,7 @@ function RequestPanel({ listing }: { listing: Listing }) {
         Request for {listing.priceKsc.toLocaleString()} KSC
       </Button>
       <p className="small muted" style={{ margin: 0 }}>
-        The price is reserved now and only released to {listing.providerName} when you accept the delivery. Declined or cancelled requests are refunded.
+        The price is reserved now and only released to {listing.providerName} when you accept the delivery, or 7 days after it if you don't respond. Declined or cancelled requests are refunded.
       </p>
     </form>
   );

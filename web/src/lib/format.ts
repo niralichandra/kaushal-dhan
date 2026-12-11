@@ -45,6 +45,8 @@ export const NOTIFICATION_TEXT: Record<string, (title: string) => string> = {
   TASK_STARTED: (t) => `Work started on “${t}”`,
   TASK_SUBMITTED: (t) => `“${t}” was delivered — review it`,
   TASK_COMPLETED: (t) => `“${t}” was accepted — payment released`,
+  TASK_REVIEW_REMINDER: (t) => `Reminder: review “${t}” before payment is released automatically`,
+  TASK_AUTO_COMPLETED: (t) => `“${t}” was completed automatically without a response — payment released`,
   TASK_REVISION_REQUESTED: (t) => `A revision was requested on “${t}”`,
   TASK_CANCELLED: (t) => `“${t}” was cancelled`,
   TASK_DISPUTED: (t) => `A dispute was opened on “${t}”`,

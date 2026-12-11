@@ -98,6 +98,7 @@ const EVENT_TEXT: Record<string, string> = {
   start: "started work",
   submit: "delivered the work",
   complete: "accepted the delivery — payment released",
+  auto_complete: "released the payment automatically — the delivery went unanswered for at least 7 days",
   request_revision: "asked for changes",
   cancel: "cancelled the task",
   dispute: "opened a dispute",
@@ -205,6 +206,12 @@ export function TaskDetailPage() {
             <h1>{t.title}</h1>
             <Progress status={t.status} />
             <p className="muted" style={{ margin: 0 }}>{nextStepHint(t.status, role)}</p>
+            {t.autoReleaseAt && (
+              <p className="muted" style={{ margin: "4px 0 0" }}>
+                {role === "CLIENT" ? "If you don't respond" : "If the client doesn't respond"}, payment is released automatically after{" "}
+                <time dateTime={t.autoReleaseAt}>{formatDateTime(t.autoReleaseAt)}</time>.
+              </p>
+            )}
           </div>
 
           {role && <ActionBar task={t} role={role} onDone={onDone} />}
@@ -230,7 +237,7 @@ export function TaskDetailPage() {
               {t.events.map((e, i) => (
                 <li key={i}>
                   <span className="dot" aria-hidden />
-                  <div><strong>{e.actorId === me?.id ? "You" : e.actorName}</strong> {EVENT_TEXT[e.action] ?? e.action}</div>
+                  <div><strong>{e.actorId === me?.id ? "You" : e.actorName ?? "Kaushal Dhan"}</strong> {EVENT_TEXT[e.action] ?? e.action}</div>
                   <time className="small muted" dateTime={e.createdAt}>{formatDateTime(e.createdAt)}</time>
                   {e.note && <div className="note">{e.note}</div>}
                 </li>

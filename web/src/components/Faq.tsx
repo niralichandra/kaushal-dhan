@@ -21,11 +21,11 @@ export function bookingFaq(providerName: string, deliveryDays: number): Faq[] {
   return [
     {
       question: "What happens to my credits when I request this service?",
-      answer: `The price is reserved from your balance and held in escrow. ${providerName} can see it's there, but can't receive it until you accept the delivery.`,
+      answer: `The price is reserved from your balance and held in escrow. ${providerName} can see it's there, but can't receive it until you accept the delivery, or 7 days pass after it without a response from you.`,
     },
     {
       question: `When does ${providerName} get paid?`,
-      answer: "Only when you accept the delivered work. Until then the credits stay in escrow, and you can see their status on the task page at any time.",
+      answer: "When you accept the delivered work. If you don't accept it, ask for changes or open a dispute within 7 days of the delivery, payment is released automatically. Until then the credits stay in escrow, and you can see their status on the task page at any time.",
     },
     {
       question: "What if I'm not happy with the delivery?",

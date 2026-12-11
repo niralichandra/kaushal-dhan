@@ -146,11 +146,14 @@ export interface TaskEvent {
   toStatus: TaskStatus;
   note: string | null;
   createdAt: string;
-  actorId: string;
-  actorName: string;
+  /** Null when the platform itself acted (automatic release). */
+  actorId: string | null;
+  actorName: string | null;
 }
 
 export interface TaskDetail extends TaskSummary {
+  /** When an unanswered delivery is paid out automatically; null if that doesn't apply. */
+  autoReleaseAt: string | null;
   events: TaskEvent[];
   dispute: {
     openedBy: string;

@@ -343,6 +343,7 @@ export function NotificationsPage() {
                   <span style={{ flex: 1 }}>
                     {text}
                     {n.type === "CREDITS_GRANTED" && typeof n.data.amount === "number" && <> — <Ksc amount={n.data.amount} /></>}
+                    {n.type === "TASK_REVIEW_REMINDER" && typeof n.data.releaseAt === "string" && <> on {formatDateTime(n.data.releaseAt)}</>}
                     <span className="small muted" style={{ display: "block" }}>{timeAgo(n.createdAt)}{!n.readAt && <span className="visually-hidden"> (unread)</span>}</span>
                   </span>
                 </a>

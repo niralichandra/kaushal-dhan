@@ -71,7 +71,7 @@ export function task(overrides: Partial<TaskDetail> = {}): TaskDetail {
     status: "REQUESTED", createdAt: "2026-12-10T10:00:00.000Z", updatedAt: "2026-12-10T10:00:00.000Z",
     clientId: "u-client", clientName: "Chandra Client", providerId: "u-provider", providerName: "Priya Provider", escrowStatus: "HELD",
     events: [{ action: "request", fromStatus: null, toStatus: "REQUESTED", note: "Blue please", createdAt: "2026-12-10T10:00:00.000Z", actorId: "u-client", actorName: "Chandra Client" }],
-    dispute: null, reviews: [],
+    autoReleaseAt: null, dispute: null, reviews: [],
     ...overrides,
   };
 }

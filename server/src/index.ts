@@ -3,13 +3,16 @@ import { createApp } from "./app.js";
 import { EthersGateway, resolveAddresses } from "./chain/gateway.js";
 import { ChainWorker } from "./chain/worker.js";
 import { loadConfig } from "./config.js";
+import type { AppContext } from "./context.js";
 import { openDb } from "./db/index.js";
 import { purgeExpired } from "./db/maintenance.js";
 import { ConsoleMailer } from "./lib/mailer.js";
+import { releaseOverdue, remindClients } from "./modules/tasks/service.js";
 
 const config = loadConfig();
 const db = openDb(config.databasePath);
-const app = createApp({ db, config, mailer: new ConsoleMailer(), log: (err) => console.error(err) });
+const ctx: AppContext = { db, config, mailer: new ConsoleMailer(), log: (err) => console.error(err) };
+const app = createApp(ctx);
 
 let worker: ChainWorker | undefined;
 if (config.chain.enabled) {
@@ -24,10 +27,9 @@ if (config.chain.enabled) {
 }
 
 function housekeeping() {
-  try {
-    purgeExpired(db);
-  } catch (err) {
-    console.error("housekeeping failed (will retry in an hour):", err);
+  const onError = (err: unknown) => console.error("housekeeping failed (will retry in an hour):", err);
+  for (const job of [() => purgeExpired(db), () => releaseOverdue(db, onError), () => remindClients(ctx)]) {
+    try { job(); } catch (err) { onError(err); }
   }
 }
 

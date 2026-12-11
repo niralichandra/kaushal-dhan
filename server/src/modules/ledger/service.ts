@@ -131,7 +131,7 @@ export function reserve(db: Db, t: EscrowParties): void {
   });
 }
 
-function settle(db: Db, taskId: string, outcome: "RELEASE" | "REFUND", viaDispute: boolean, actorId: string): void {
+function settle(db: Db, taskId: string, outcome: "RELEASE" | "REFUND", viaDispute: boolean, actorId: string | null): void {
   tx(db, () => {
     const escrow = get<{ client_id: string; provider_id: string; amount: number }>(
       db, "SELECT client_id, provider_id, amount FROM escrows WHERE task_id = ?", [taskId],
@@ -150,7 +150,7 @@ function settle(db: Db, taskId: string, outcome: "RELEASE" | "REFUND", viaDisput
       amount: escrow.amount,
       key: `${release ? "release" : "refund"}:${taskId}`,
       taskId,
-      createdBy: actorId,
+      createdBy: actorId ?? undefined,
       chain: {
         action: viaDispute ? (release ? "RESOLVE_RELEASE" : "RESOLVE_REFUND") : release ? "RELEASE" : "REFUND",
         payload: { taskId: chainTaskId(taskId), ...(viaDispute ? { releaseToProvider: release } : {}) },
@@ -159,7 +159,8 @@ function settle(db: Db, taskId: string, outcome: "RELEASE" | "REFUND", viaDisput
   });
 }
 
-export const releaseEscrow = (db: Db, taskId: string, actorId: string, viaDispute = false) => settle(db, taskId, "RELEASE", viaDispute, actorId);
+/** `actorId` is null when the platform releases automatically. */
+export const releaseEscrow = (db: Db, taskId: string, actorId: string | null, viaDispute = false) => settle(db, taskId, "RELEASE", viaDispute, actorId);
 export const refundEscrow = (db: Db, taskId: string, actorId: string, viaDispute = false) => settle(db, taskId, "REFUND", viaDispute, actorId);
 
 // ── Read models ─────────────────────────────────────────────────────────────────────────────────────

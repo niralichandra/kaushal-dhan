@@ -83,7 +83,7 @@ export function HomePage() {
         <div className="steps">
           <div className="card-flat step"><h3>Request a service</h3><p className="muted small">Pick a listing and describe what you need. The price is reserved from your balance into escrow.</p></div>
           <div className="card-flat step"><h3>The provider delivers</h3><p className="muted small">Track progress, ask for changes, and talk through the task timeline.</p></div>
-          <div className="card-flat step"><h3>Accept and pay</h3><p className="muted small">Credits move to the provider only when you accept. Problems? Open a dispute and an admin reviews it.</p></div>
+          <div className="card-flat step"><h3>Accept and pay</h3><p className="muted small">Credits move to the provider when you accept, or after 7 days without a response. Problems? Open a dispute and an admin reviews it.</p></div>
         </div>
       </section>
     </>
