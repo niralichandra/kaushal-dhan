@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { Alert, Avatar, BrandMark } from "./ui";
+import { Alert, AnimatedNumber, Avatar, BrandMark } from "./ui";
 import { auth as authApi } from "../api/endpoints";
 
 function BellIcon() {
@@ -109,11 +109,11 @@ export function Layout() {
               <>
                 <Link to="/credits" className="balance-pill" title="Available credits">
                   <span className="label">Balance</span>
-                  <span>{balance ? balance.available.toLocaleString() : "—"} KSC</span>
+                  <span>{balance ? <AnimatedNumber value={balance.available} /> : "—"} KSC</span>
                 </Link>
                 <Link to="/notifications" className="icon-btn" aria-label={`Notifications${unread ? `, ${unread} unread` : ""}`}>
                   <BellIcon />
-                  {unread > 0 && <span className="dot-badge">{unread > 99 ? "99+" : unread}</span>}
+                  {unread > 0 && <span key={unread} className="dot-badge">{unread > 99 ? "99+" : unread}</span>}
                 </Link>
                 <UserMenu />
               </>

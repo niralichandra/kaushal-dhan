@@ -85,3 +85,45 @@ describe("listings and search", () => {
     expect(cats.body.categories.length).toBeGreaterThan(5);
   });
 });
+
+describe("listing FAQs", () => {
+  const FAQS = [
+    { question: "Do you include source files?", answer: "Yes, the SVG and the original design file." },
+    { question: "How many revisions?", answer: "Two rounds are included." },
+  ];
+
+  it("stores FAQs with the listing and returns them on the detail, not in search results", async () => {
+    const c = await verifiedUser(t);
+    const l = await createListing(c, { faqs: FAQS });
+    const detail = await new Client(t).get(`/api/listings/${l.id}`);
+    expect(detail.body.listing.faqs).toEqual(FAQS);
+    const search = await new Client(t).get("/api/listings");
+    expect(search.body.items[0]).not.toHaveProperty("faqs");
+    // listings created without FAQs get an empty list
+    const plain = await createListing(c);
+    expect((await c.get(`/api/listings/${plain.id}`)).body.listing.faqs).toEqual([]);
+  });
+
+  it("validates count, length and duplicate questions", async () => {
+    const c = await verifiedUser(t);
+    const base = { title: "Valid title", description: "x".repeat(30), category: "design", priceKsc: 10, deliveryDays: 1 };
+    const tooMany = Array.from({ length: 11 }, (_, i) => ({ question: `Question number ${i}?`, answer: "Yes" }));
+    const res = await c.post("/api/listings", { ...base, faqs: tooMany });
+    expect(res.status).toBe(400);
+    const short = await c.post("/api/listings", { ...base, faqs: [{ question: "Why", answer: "Because" }] });
+    expect(short.body.error.details[0]).toMatchObject({ path: "faqs.0.question" });
+    const dup = await c.post("/api/listings", { ...base, faqs: [{ question: "Is it fast?", answer: "Yes" }, { question: "is it FAST?", answer: "Very" }] });
+    expect(dup.status).toBe(400);
+    expect((await c.post("/api/listings", { ...base, faqs: [{ question: "Is it fast?", answer: "Yes", extra: 1 }] })).status).toBe(400);
+  });
+
+  it("only changes FAQs on edit when they are sent", async () => {
+    const c = await verifiedUser(t);
+    const l = await createListing(c, { faqs: FAQS });
+    await c.patch(`/api/listings/${l.id}`, { priceKsc: 45 });
+    expect((await c.get(`/api/listings/${l.id}`)).body.listing).toMatchObject({ priceKsc: 45, faqs: FAQS });
+    const updated = await c.patch(`/api/listings/${l.id}`, { faqs: [FAQS[1]] });
+    expect(updated.body.listing.faqs).toEqual([FAQS[1]]);
+    expect((await c.patch(`/api/listings/${l.id}`, { faqs: [] })).body.listing.faqs).toEqual([]);
+  });
+});

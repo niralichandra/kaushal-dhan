@@ -2,7 +2,7 @@ import { now, run, type Db } from "../../db/index.js";
 
 export type NotificationType =
   | "TASK_REQUESTED" | "TASK_ACCEPTED" | "TASK_REJECTED" | "TASK_STARTED" | "TASK_SUBMITTED"
-  | "TASK_COMPLETED" | "TASK_REVISION_REQUESTED" | "TASK_CANCELLED" | "TASK_DISPUTED" | "DISPUTE_RESOLVED"
+  | "TASK_COMPLETED" | "TASK_AUTO_COMPLETED" | "TASK_REVIEW_REMINDER" | "TASK_REVISION_REQUESTED" | "TASK_CANCELLED" | "TASK_DISPUTED" | "DISPUTE_RESOLVED"
   | "REVIEW_RECEIVED" | "CREDITS_GRANTED";
 
 export function notify(db: Db, userId: string, type: NotificationType, data: Record<string, unknown>): void {

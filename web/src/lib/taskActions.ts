@@ -47,6 +47,24 @@ export function availableActions(status: TaskStatus, role: "CLIENT" | "PROVIDER"
   return SPECS[status].filter((s) => s.actor === "EITHER" || s.actor === role);
 }
 
+/** Whether the task is waiting for this person to do something (not just possible, but the expected next step). */
+export function isMyTurn(status: TaskStatus, role: "CLIENT" | "PROVIDER" | null): boolean {
+  if (status === "SUBMITTED") return role === "CLIENT";
+  return role === "PROVIDER" && (status === "REQUESTED" || status === "ACCEPTED" || status === "IN_PROGRESS");
+}
+
+/** Confirmation shown after an action succeeded. */
+export const ACTION_DONE: Record<TaskAction, string> = {
+  accept: "Request accepted",
+  reject: "Request declined, credits refunded",
+  start: "Work started, the client has been notified",
+  submit: "Delivery sent, the client will review it",
+  complete: "Delivery accepted, thank you!",
+  request_revision: "Change request sent",
+  cancel: "Task cancelled, credits refunded",
+  dispute: "Dispute opened, an admin will review it",
+};
+
 export const FINAL_STATUSES: TaskStatus[] = ["COMPLETED", "REJECTED", "CANCELLED"];
 
 /** Plain-language "what happens next" for each status, from the viewer's side. */

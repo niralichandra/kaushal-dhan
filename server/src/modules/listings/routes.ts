@@ -38,8 +38,19 @@ const SELECT_LISTING = `
     LEFT JOIN (SELECT reviewee_id, AVG(rating) AS avg, COUNT(*) AS n FROM reviews GROUP BY reviewee_id) rv
            ON rv.reviewee_id = l.provider_id`;
 
-export function getListing(db: Db, id: string): ListingRow | undefined {
-  return get<ListingRow>(db, `${SELECT_LISTING} WHERE l.id = ?`, [id]);
+export interface Faq {
+  question: string;
+  answer: string;
+}
+
+export const MAX_FAQS = 10;
+
+/** Listing detail, including its FAQs (search results leave FAQs out to stay small). */
+export function getListing(db: Db, id: string): (ListingRow & { faqs: Faq[] }) | undefined {
+  const row = get<ListingRow & { faqsJson: string }>(db, `${SELECT_LISTING.replace("l.updated_at AS updatedAt,", "l.updated_at AS updatedAt, l.faqs AS faqsJson,")} WHERE l.id = ?`, [id]);
+  if (!row) return undefined;
+  const { faqsJson, ...listing } = row;
+  return { ...listing, faqs: JSON.parse(faqsJson) as Faq[] };
 }
 
 function categoryId(db: Db, slug: string): number {
@@ -64,7 +75,9 @@ export function listingsRouter(ctx: AppContext): Router {
       categories: all(
         db,
         `SELECT c.slug, c.name, COUNT(l.id) AS listingCount FROM categories c
-           LEFT JOIN listings l ON l.category_id = c.id AND l.status = 'ACTIVE' GROUP BY c.id ORDER BY c.name`,
+           LEFT JOIN listings l ON l.category_id = c.id AND l.status = 'ACTIVE'
+                AND l.provider_id IN (SELECT id FROM users WHERE status = 'ACTIVE')
+          GROUP BY c.id ORDER BY c.name`,
       ),
     });
   });
@@ -117,7 +130,9 @@ export function listingsRouter(ctx: AppContext): Router {
   r.get("/listings/:id", (req, res) => {
     const listing = v.uuid.safeParse(req.params.id).success ? getListing(db, req.params.id) : undefined;
     const isOwnerOrAdmin = listing && (req.auth?.userId === listing.providerId || req.auth?.role === "ADMIN");
-    if (!listing || (listing.status !== "ACTIVE" && !isOwnerOrAdmin)) throw notFound("Listing");
+    // Same visibility as search: active listings of active (not suspended) providers.
+    const isPublic = listing?.status === "ACTIVE" && !!get(db, "SELECT 1 FROM users WHERE id = ? AND status = 'ACTIVE'", [listing.providerId]);
+    if (!listing || (!isPublic && !isOwnerOrAdmin)) throw notFound("Listing");
     res.json({ listing });
   });
 
@@ -127,6 +142,11 @@ export function listingsRouter(ctx: AppContext): Router {
     category: z.string().max(60),
     priceKsc: z.number().int().min(1).max(MAX_PRICE),
     deliveryDays: z.number().int().min(1).max(365),
+    faqs: z
+      .array(z.object({ question: v.text(200).min(5, "Question must be at least 5 characters"), answer: v.text(1000).min(2, "Add an answer") }).strict())
+      .max(MAX_FAQS, `At most ${MAX_FAQS} questions`)
+      .refine((faqs) => new Set(faqs.map((f) => f.question.toLowerCase())).size === faqs.length, "Each question can only be asked once")
+      .default([]),
   });
 
   r.post("/listings", requireVerified, (req, res) => {
@@ -136,9 +156,9 @@ export function listingsRouter(ctx: AppContext): Router {
     const ts = now();
     run(
       db,
-      `INSERT INTO listings (id, provider_id, category_id, title, description, price_ksc, delivery_days, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, userId, categoryId(db, body.category), body.title, body.description, body.priceKsc, body.deliveryDays, ts, ts],
+      `INSERT INTO listings (id, provider_id, category_id, title, description, price_ksc, delivery_days, faqs, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, userId, categoryId(db, body.category), body.title, body.description, body.priceKsc, body.deliveryDays, JSON.stringify(body.faqs), ts, ts],
     );
     res.status(201).json({ listing: getListing(db, id) });
   });
@@ -158,6 +178,8 @@ export function listingsRouter(ctx: AppContext): Router {
       if (value !== undefined) { sets.push(`${col} = $${key}`); params[key] = value; }
     }
     if (body.category !== undefined) { sets.push("category_id = $categoryId"); params.categoryId = categoryId(db, body.category); }
+    // `.partial()` keeps the array default, so only touch FAQs when the client actually sent them.
+    if ("faqs" in (req.body ?? {})) { sets.push("faqs = $faqs"); params.faqs = JSON.stringify(body.faqs ?? []); }
     // Price changes never affect existing tasks: tasks copy the price when they are requested.
     if (sets.length) run(db, `UPDATE listings SET ${sets.join(", ")}, updated_at = $ts WHERE id = $id`, params);
     res.json({ listing: getListing(db, listing.id) });

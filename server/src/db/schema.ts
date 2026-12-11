@@ -223,4 +223,39 @@ export const migrations: string[] = [
   ALTER TABLE blockchain_transactions ADD COLUMN next_attempt_at TEXT;
   CREATE INDEX blockchain_tx_pending ON blockchain_transactions(id) WHERE status <> 'CONFIRMED';
   `,
+
+  /* 3 — provider-written FAQs per listing: JSON array of { question, answer }, validated by the API */ `
+  ALTER TABLE listings ADD COLUMN faqs TEXT NOT NULL DEFAULT '[]';
+  `,
+
+  /* 4 — indexes for balance polling, email tokens and the default listing order (these were full scans) */ `
+  CREATE INDEX escrows_client ON escrows(client_id, status);
+  CREATE INDEX escrows_provider ON escrows(provider_id, status);
+  CREATE INDEX email_tokens_user ON email_tokens(user_id, purpose);
+  CREATE INDEX listings_status_created ON listings(status, created_at);
+  `,
+
+  /* 5 — task events may have no actor (NULL = the platform itself, e.g. automatic release) */ `
+  CREATE TABLE task_events_new (
+    id          INTEGER PRIMARY KEY,
+    task_id     TEXT NOT NULL REFERENCES tasks(id),
+    actor_id    TEXT REFERENCES users(id),
+    action      TEXT NOT NULL,
+    from_status TEXT,
+    to_status   TEXT NOT NULL,
+    note        TEXT,
+    created_at  TEXT NOT NULL
+  );
+  INSERT INTO task_events_new (id, task_id, actor_id, action, from_status, to_status, note, created_at)
+    SELECT id, task_id, actor_id, action, from_status, to_status, note, created_at FROM task_events;
+  DROP TABLE task_events;
+  ALTER TABLE task_events_new RENAME TO task_events;
+  CREATE INDEX task_events_task ON task_events(task_id);
+  `,
+
+  /* 6 — automatic release: which delivery (its tasks.updated_at) the client was last warned about, and when that
+         delivery is released. Both are set by the warning; a newer delivery makes them stale. */ `
+  ALTER TABLE tasks ADD COLUMN reminded_delivery_at TEXT;
+  ALTER TABLE tasks ADD COLUMN auto_release_at TEXT;
+  `,
 ];

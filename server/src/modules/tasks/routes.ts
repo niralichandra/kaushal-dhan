@@ -6,7 +6,7 @@ import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import * as v from "../../lib/validate.js";
 import { authOf, requireAuth, requireVerified } from "../../middleware/auth.js";
 import { notify } from "../notifications/service.js";
-import { applyAction, requestTask, type TaskAction, type TaskStatus } from "./service.js";
+import { applyAction, autoReleaseAt, requestTask, type TaskAction, type TaskStatus } from "./service.js";
 
 const ACTIONS = ["accept", "reject", "start", "submit", "complete", "request_revision", "cancel", "dispute"] as const satisfies readonly TaskAction[];
 const STATUSES = ["REQUESTED", "ACCEPTED", "IN_PROGRESS", "SUBMITTED", "COMPLETED", "REJECTED", "CANCELLED", "DISPUTED"] as const satisfies readonly TaskStatus[];
@@ -56,7 +56,7 @@ export function tasksRouter(ctx: AppContext): Router {
       db,
       `SELECT ev.action, ev.from_status AS fromStatus, ev.to_status AS toStatus, ev.note, ev.created_at AS createdAt,
               ev.actor_id AS actorId, p.display_name AS actorName
-         FROM task_events ev JOIN profiles p ON p.user_id = ev.actor_id WHERE ev.task_id = ? ORDER BY ev.id`,
+         FROM task_events ev LEFT JOIN profiles p ON p.user_id = ev.actor_id WHERE ev.task_id = ? ORDER BY ev.id`,
       [taskId],
     );
     const dispute = get(
@@ -68,7 +68,7 @@ export function tasksRouter(ctx: AppContext): Router {
     const reviews = all(
       db, "SELECT reviewer_id AS reviewerId, reviewee_id AS revieweeId, rating, comment, created_at AS createdAt FROM reviews WHERE task_id = ?", [taskId],
     );
-    return { ...task, events, dispute, reviews };
+    return { ...task, autoReleaseAt: autoReleaseAt(db, taskId), events, dispute, reviews };
   }
 
   r.get("/tasks/:id", requireAuth, (req, res) => {

@@ -37,7 +37,7 @@ npm run test:web            # UI tests (Vitest + Testing Library, API mocked)
 ```bash
 cp server/.env.example server/.env   # optional; every setting has a local default
 npm run db:seed:demo        # schema, categories, admin (ADMIN_EMAIL/ADMIN_PASSWORD) + 3 demo users
-npm run dev:server          # http://localhost:4000 — emails (verify / reset links) are printed to the console
+npm run dev:server          # http://localhost:4000 — emails are printed to the console until SMTP is set up
 npm run dev:web             # http://localhost:5173 — proxies /api to the server, so cookies are same-origin
 ```
 
@@ -45,6 +45,12 @@ To try the production build instead of the dev server: `npm run build -w web && 
 (http://localhost:4173, also proxied to the API).
 
 Demo users: `asha@`, `ravi@`, `meera@demo.kaushal.local`, password `demo-password-123`, 100 KSC each.
+
+### Send real email
+
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `MAIL_FROM` in `server/.env` (provider examples are in
+`server/.env.example`), then check them with `npm run mail:test -- you@example.com` and restart the API. Set
+`APP_URL` to the site's public address when you deploy: the links in emails are built from it.
 
 ### API overview
 

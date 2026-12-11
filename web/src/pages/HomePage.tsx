@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { listings } from "../api/endpoints";
 import { useAuth } from "../auth/AuthContext";
 import { ListingCard } from "../components/ListingCard";
-import { Button, Skeleton } from "../components/ui";
+import { SearchBox } from "../components/SearchBox";
+import { Skeleton } from "../components/ui";
 import { useAsync } from "../lib/useAsync";
 
 function HeroArt() {
@@ -22,9 +22,7 @@ function HeroArt() {
 }
 
 export function HomePage() {
-  const navigate = useNavigate();
   const { me } = useAuth();
-  const [q, setQ] = useState("");
   const cats = useAsync(() => listings.categories(), []);
   const latest = useAsync(() => listings.search({ sort: "newest", pageSize: 6 }), []);
 
@@ -38,11 +36,7 @@ export function HomePage() {
             Offer a service, earn Kaushal Credits, and spend them on help from your community.
             Credits are held safely in escrow until you're happy with the work.
           </p>
-          <form className="search-bar" role="search" onSubmit={(e) => { e.preventDefault(); navigate(`/listings${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`); }}>
-            <label htmlFor="home-search" className="visually-hidden">Search services</label>
-            <input id="home-search" className="input" placeholder="Try “logo”, “tutoring”, “translation”…" value={q} onChange={(e) => setQ(e.target.value)} />
-            <Button type="submit" size="lg">Search</Button>
-          </form>
+          <SearchBox categories={cats.data?.categories ?? []} />
           {!me && <p className="small muted" style={{ marginTop: 12 }}>New members get <strong>100 KSC</strong> after verifying their email. <Link to="/register">Join free</Link></p>}
         </div>
         <HeroArt />
@@ -83,7 +77,7 @@ export function HomePage() {
         <div className="steps">
           <div className="card-flat step"><h3>Request a service</h3><p className="muted small">Pick a listing and describe what you need. The price is reserved from your balance into escrow.</p></div>
           <div className="card-flat step"><h3>The provider delivers</h3><p className="muted small">Track progress, ask for changes, and talk through the task timeline.</p></div>
-          <div className="card-flat step"><h3>Accept and pay</h3><p className="muted small">Credits move to the provider only when you accept. Problems? Open a dispute and an admin reviews it.</p></div>
+          <div className="card-flat step"><h3>Accept and pay</h3><p className="muted small">Credits move to the provider when you accept, or after 7 days without a response. Problems? Open a dispute and an admin reviews it.</p></div>
         </div>
       </section>
     </>

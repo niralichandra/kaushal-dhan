@@ -163,6 +163,30 @@ describe("chain anchoring worker", () => {
     expect(rows()[0]).toMatchObject({ status: "CONFIRMED", tx_hash: "0xtx2", attempts: 2 });
   });
 
+  it("does not send a second transaction when the RPC connection drops while the first is still pending", async () => {
+    const wait = chain.waitForReceipt.bind(chain);
+    chain.waitForReceipt = async () => { throw new Error("fetch failed"); };
+    expect(await worker.step()).toBe("FAILED");
+    expect(rows()[0]).toMatchObject({ status: "FAILED", tx_hash: "0xtx1", attempts: 1 });
+
+    chain.waitForReceipt = wait; // the node is back and still has the transaction in its mempool
+    clock += 2_000;
+    expect(await worker.step()).toBe("CONFIRMED");
+    expect(chain.submits).toEqual(["0xtx1"]);
+    expect(rows()[0]).toMatchObject({ status: "CONFIRMED", tx_hash: "0xtx1", attempts: 1 });
+  });
+
+  it("stops after the entry in flight instead of draining the whole backlog on shutdown", async () => {
+    const w = new ChainWorker(t.db, chain, { pollMs: 1000, txTimeoutMs: 1000 });
+    const submit = chain.submit.bind(chain);
+    let stopping: Promise<void> | undefined;
+    chain.submit = async (a, p) => { stopping ??= w.stop(); return submit(a, p); };
+    w.start();
+    await until(() => stopping !== undefined);
+    await stopping;
+    expect(rows().map((r) => r.status)).toEqual(["CONFIRMED", "QUEUED", "QUEUED"]);
+  });
+
   it("refuses to submit when on-chain state contradicts the ledger", async () => {
     const payload = JSON.parse(get<{ payload: string }>(t.db, "SELECT payload FROM blockchain_transactions ORDER BY id LIMIT 1")!.payload);
     chain.conflicts.add(chain.key("ISSUE", payload));
